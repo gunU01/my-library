@@ -1,5 +1,7 @@
+importScripts('lib.js');
+
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = 'my-library-v4';
+const VERSION = 'my-library-v6';
 const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2', 'fonts/NanumSquareNeoTTF-bRg.woff2'];
 
@@ -15,7 +17,25 @@ self.addEventListener('activate', event => {
     .then(() => self.clients.claim()));
 });
 
+// Text shared from another app waits in its own cache until the reader files it into a work.
+async function receiveShare(request) {
+  const form = await request.formData();
+  const items = [];
+  for (const file of form.getAll('files')) {
+    items.push({ title: file.name.replace(/\.txt$/i, ''), text: decodeText(await file.arrayBuffer()) });
+  }
+  if (!items.length) items.push({ title: form.get('title') || '', text: form.get('text') || '' });
+  const inbox = await caches.open('shared-inbox');
+  const stamp = Date.now();
+  await Promise.all(items.filter(i => i.text.trim()).map((item, n) =>
+    inbox.put(`shared/${stamp}-${String(n).padStart(3, '0')}`, new Response(JSON.stringify(item)))));
+  return Response.redirect('./#/share', 303);
+}
+
 self.addEventListener('fetch', event => {
+  if (event.request.method === 'POST' && new URL(event.request.url).pathname.endsWith('/share-target')) {
+    return event.respondWith(receiveShare(event.request));
+  }
   if (event.request.method !== 'GET') return;
   event.respondWith(caches.match(event.request, { ignoreSearch: true }).then(hit => hit || fetch(event.request)));
 });

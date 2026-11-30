@@ -64,12 +64,22 @@ const FONTS = {
   nanum: ['나눔고딕', '"App Nanum Gothic"'],
   neo: ['나눔스퀘어 네오', '"App NanumSquare Neo"'],
 };
-const settings = { size: 14, font: 'pretendard', ...load('settings', {}) };
+const LINE_HEIGHTS = [1.35, 1.5, 1.65, 1.8, 2, 2.2];
+const MARGINS = [6, 11, 16, 24, 32, 40]; // px on each side of the text
+const PRESETS = {
+  '촘촘': { size: 13, line: 0, margin: 1 },
+  '기본': { size: 14, line: 0, margin: 2 },
+  '큼직': { size: 18, line: 2, margin: 2 },
+};
+const settings = { ...PRESETS['기본'], font: 'pretendard', wrap: 'keep-all', ...load('settings', {}) };
 
 function applySettings() {
   const style = document.documentElement.style;
   style.setProperty('--size', settings.size + 'px');
   style.setProperty('--font', (FONTS[settings.font] ?? FONTS.pretendard)[1]);
+  style.setProperty('--line', LINE_HEIGHTS[settings.line]);
+  style.setProperty('--pad', MARGINS[settings.margin] + 'px');
+  style.setProperty('--wrap', settings.wrap);
 }
 function setSetting(patch) {
   Object.assign(settings, patch);
@@ -77,34 +87,126 @@ function setSetting(patch) {
   applySettings();
 }
 
+function settingsPanel() {
+  const updates = [];
+  const refresh = () => updates.forEach(update => update());
+  const apply = patch => { setSetting(patch); refresh(); };
+  const line = (name, ...controls) => h('div', { className: 'setting' }, h('span', { textContent: name }), h('div', {}, ...controls));
+
+  const stepper = (name, key, min, max, show) => {
+    const value = h('output', {});
+    const minus = button('−', () => apply({ [key]: Math.max(min, settings[key] - 1) }));
+    const plus = button('+', () => apply({ [key]: Math.min(max, settings[key] + 1) }));
+    minus.ariaLabel = name + ' 줄이기';
+    plus.ariaLabel = name + ' 늘리기';
+    updates.push(() => {
+      value.textContent = show(settings[key]);
+      minus.disabled = settings[key] <= min;
+      plus.disabled = settings[key] >= max;
+    });
+    return line(name, value, minus, plus);
+  };
+
+  const choices = (name, key, options) => line(name, ...options.map(([id, label]) => {
+    const b = button(label, () => apply({ [key]: id }), 'choice');
+    updates.push(() => b.setAttribute('aria-pressed', settings[key] === id));
+    return b;
+  }));
+
+  const panel = h('div', { className: 'panel', hidden: true },
+    line('프리셋', ...Object.entries(PRESETS).map(([name, preset]) => button(name, () => apply(preset)))),
+    stepper('글자크기', 'size', 11, 28, v => String(v)),
+    stepper('줄간격', 'line', 0, LINE_HEIGHTS.length - 1, v => `${v + 1} / ${LINE_HEIGHTS.length}`),
+    stepper('좌우여백', 'margin', 0, MARGINS.length - 1, v => `${v + 1} / ${MARGINS.length}`),
+    choices('글꼴', 'font', Object.entries(FONTS).map(([key, [label]]) => [key, label])),
+    choices('줄바꿈', 'wrap', [['keep-all', '단어단위'], ['break-all', '글자단위']]));
+  refresh();
+  return panel;
+}
+
 // ---------- screens ----------
 
+function coverImage(work) {
+  return work.cover
+    ? h('img', { className: 'cover', src: work.cover, alt: '' })
+    : h('span', { className: 'cover', textContent: work.title.slice(0, 1), ariaHidden: 'true' });
+}
+
+// Where "continue" goes: the last opened episode, or the first one.
+function resumePoint(work) {
+  const last = work.episodes.find(e => e.id === load('last:' + work.id, null));
+  return { last, target: last ?? work.episodes[0] };
+}
+
 async function libraryScreen() {
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
-  const list = h('ul', {}, ...works.map(w => h('li', {}, h('a', { href: '#/work/' + w.id },
-    w.title,
-    h('small', { textContent: [w.platform, `${w.episodes.length}개 회차`].filter(Boolean).join(' · ') })))));
+  const readAt = w => load('readAt:' + w.id, 0);
+  const works = (await allWorks()).sort((a, b) => readAt(b) - readAt(a) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const shared = await sharedItems();
+
+  const card = w => {
+    const { last, target } = resumePoint(w);
+    const seen = readAt(w) ? readAgo(readAt(w), Date.now()) : null;
+    return h('li', { className: 'card' },
+      h('a', { className: 'info', href: '#/work/' + w.id },
+        coverImage(w),
+        h('span', {},
+          h('strong', { textContent: w.title }),
+          h('small', { textContent: w.platform || '' }),
+          h('small', { textContent: [seen, `${w.episodes.length}개 회차`].filter(Boolean).join(' · ') }))),
+      target ? h('a', { className: 'resume', href: `#/read/${w.id}/${target.id}` },
+        h('b', { textContent: last ? '이어보기 ›' : '첫화보기 ›' }),
+        h('small', { textContent: target.title })) : null);
+  };
 
   return [
-    header('내 서재'),
-    h('div', { className: 'row' }, link('+ 새 작품', '#/new', 'button primary grow')),
-    works.length ? list : h('p', { className: 'hint', textContent: '아직 작품이 없습니다. "새 작품"을 눌러 시작하세요. 백업 파일이 있다면 아래에서 복원할 수 있습니다.' }),
+    header('보관함', null, link('+ 새 작품', '#/new', 'button plain')),
+    shared.length ? h('div', { className: 'row' }, link(`공유받은 글 ${shared.length}개`, '#/share', 'button primary grow')) : null,
+    h('p', { className: 'hint', textContent: `${works.length}개` }),
+    works.length ? h('ul', {}, ...works.map(card)) : h('p', { className: 'hint', textContent: '아직 작품이 없습니다. "새 작품"을 눌러 시작하세요. 백업 파일이 있다면 아래에서 복원할 수 있습니다.' }),
     h('div', { className: 'row' }, button('백업 내보내기', exportBackup), button('백업 복원', () => backupInput.click())),
-    h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' }),
+    h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
+    h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
+    h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' })),
   ];
+}
+
+// Covers are shrunk before saving so the library stays light.
+async function shrinkImage(file) {
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 480 / Math.max(image.width, image.height));
+  const canvas = h('canvas', { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
+  canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.82);
 }
 
 function workForm(work) {
   const title = h('input', { type: 'text', id: 'title', value: work?.title ?? '', required: true });
+  const intro = h('textarea', { id: 'intro', className: 'intro', value: work?.intro ?? '', placeholder: '줄거리를 적어주세요.' });
+  const keywords = h('input', { type: 'text', id: 'keywords', value: work?.keywords ?? '', placeholder: '쉼표나 #으로 구분 (예: 판타지, 회귀)' });
   const platform = h('input', { type: 'text', id: 'platform', value: work?.platform ?? '', placeholder: '예: 웹소설 사이트, 개인 메모' });
+  let cover = work?.cover ?? '';
+  const preview = h('div', {});
+  const showCover = () => preview.replaceChildren(coverImage({ cover, title: title.value || '?' }));
+  const picker = h('input', { type: 'file', id: 'cover', accept: 'image/*', hidden: true, onchange: async () => {
+    if (!picker.files[0]) return;
+    try { cover = await shrinkImage(picker.files[0]); showCover(); } catch { alert('이미지를 읽을 수 없습니다.'); }
+  } });
+  showCover();
   const form = h('form', {},
-    h('label', { htmlFor: 'title', textContent: '작품 제목' }), title,
+    h('label', { textContent: '표지 (선택)' }),
+    h('div', { className: 'coverpick' }, preview,
+      button('표지 고르기', () => picker.click()),
+      button('표지 빼기', () => { cover = ''; picker.value = ''; showCover(); }, 'plain'),
+      picker),
+    h('label', { htmlFor: 'title', textContent: '작품명' }), title,
+    h('label', { htmlFor: 'intro', textContent: '작품소개 (줄거리)' }), intro,
+    h('label', { htmlFor: 'keywords', textContent: '키워드' }), keywords,
     h('label', { htmlFor: 'platform', textContent: '연재처 (선택)' }), platform,
-    h('div', { className: 'row' }, h('button', { className: 'primary grow', textContent: '저장' })));
+    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' }))));
   form.onsubmit = async event => {
     event.preventDefault();
     if (!title.value.trim()) return toast('제목을 입력하세요.');
-    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim() };
+    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover };
     await saveWork(saved);
     navigator.storage?.persist?.();
     location.replace('#/work/' + saved.id);
@@ -113,45 +215,90 @@ function workForm(work) {
 }
 
 function workScreen(work) {
-  const lastId = load('last:' + work.id, null);
-  const resume = work.episodes.find(e => e.id === lastId) ?? work.episodes[0];
+  const { last, target } = resumePoint(work);
+  const tags = (work.keywords ?? '').split(/[,#]/).map(t => t.trim()).filter(Boolean);
 
-  return [
-    header(work.title, '#/', link('수정', '#/rename/' + work.id)),
-    resume ? h('div', { className: 'row' }, link(lastId ? '이어 읽기' : '처음부터 읽기', `#/read/${work.id}/${resume.id}`, 'button primary grow')) : null,
-    h('div', { className: 'row' },
-      link('붙여넣어 추가', '#/add/' + work.id, 'button grow'),
-      button('TXT 파일 추가', () => { txtInput.dataset.work = work.id; txtInput.click(); }, 'grow')),
-    h('ul', {}, ...work.episodes.map(e => h('li', {}, h('a', {
-      href: `#/read/${work.id}/${e.id}`,
-      className: e.id === lastId ? 'current' : '',
-    }, e.title, h('small', { textContent: `${e.text.length.toLocaleString()}자` }))))),
-    h('div', { className: 'row' }, button('작품 삭제', async () => {
+  const episodeList = h('ul', {});
+  const order = button('', () => { setSetting({ newestFirst: !settings.newestFirst }); fill(); }, 'plain');
+  const fill = () => {
+    order.textContent = settings.newestFirst ? '↓↑ 최신화부터' : '↓↑ 1화부터';
+    const episodes = settings.newestFirst ? [...work.episodes].reverse() : work.episodes;
+    episodeList.replaceChildren(...episodes.map(e => h('li', { className: e === last ? 'episode current' : 'episode' },
+      h('a', { href: `#/read/${work.id}/${e.id}` },
+        h('span', {}, h('strong', { textContent: e.title }),
+          h('small', { textContent: [`${e.text.length.toLocaleString()}자`, e.added && new Date(e.added).toLocaleDateString('ko')].filter(Boolean).join(' · ') })),
+        h('b', { textContent: '보기' })))));
+  };
+  fill();
+
+  const episodesView = h('div', {},
+    h('div', { className: 'row between' },
+      link('+ 붙여넣기', '#/add/' + work.id, 'button grow'),
+      button('+ TXT 파일', () => { txtInput.dataset.work = work.id; txtInput.click(); }, 'grow'),
+      order),
+    work.episodes.length ? episodeList : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
+  const infoView = h('div', { hidden: true },
+    h('p', { className: 'summary', textContent: work.intro || '작품소개가 없습니다.' }),
+    h('div', { className: 'tags' }, ...tags.map(t => h('span', { textContent: '#' + t }))),
+    h('div', { className: 'row' }, link('작품 정보 수정', '#/rename/' + work.id), button('작품 삭제', async () => {
       if (!confirm(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.`)) return;
       await removeWork(work.id);
       go('#/');
-    })),
+    })));
+
+  const tabs = [['회차', episodesView], ['작품 정보', infoView]].map(([label, view], i) => {
+    const tab = button(label, () => {
+      tabs.forEach(t => t.setAttribute('aria-pressed', t === tab));
+      episodesView.hidden = view !== episodesView;
+      infoView.hidden = view !== infoView;
+    }, 'tab');
+    tab.setAttribute('aria-pressed', i === 0);
+    return tab;
+  });
+
+  return [
+    header('', '#/', link('수정', '#/rename/' + work.id, 'button plain')),
+    h('div', { className: 'hero' },
+      coverImage(work),
+      h('div', {},
+        h('h2', { textContent: work.title }),
+        h('small', { textContent: [work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
+    h('div', { className: 'tabs' }, ...tabs),
+    episodesView,
+    infoView,
+    target ? h('div', { className: 'bottombar' },
+      h('a', { className: 'button primary', href: `#/read/${work.id}/${target.id}` },
+        h('span', {}, last ? '이어보기' : '첫화보기', h('small', { textContent: target.title })))) : null,
   ];
 }
 
 function episodeForm(work, episode) {
   const draftKey = `draft:${work.id}:${episode?.id ?? 'new'}`;
   const draft = load(draftKey, null);
-  const title = h('input', { type: 'text', id: 'title', value: draft?.title ?? episode?.title ?? '', placeholder: `${work.episodes.length + 1}화` });
-  const text = h('textarea', { id: 'text', value: draft?.text ?? episode?.text ?? '', placeholder: '여기에 본문을 붙여넣으세요.' });
-  const keepDraft = () => store(draftKey, { title: title.value, text: text.value });
-  title.oninput = text.oninput = keepDraft;
+  const initial = { ...episode, ...draft };
+  const title = h('input', { type: 'text', id: 'title', className: 'subtitle', ariaLabel: '소제목', value: initial.title ?? '', placeholder: '소제목을 입력하세요.' });
+  const text = h('textarea', { id: 'text', className: 'body', ariaLabel: '본문', value: initial.text ?? '', placeholder: '본문을 입력하거나 붙여넣으세요.' });
+  const afterword = h('textarea', { id: 'afterword', className: 'afterword', value: initial.afterword ?? '', placeholder: '작품 후기를 입력하세요.' });
+  const keepDraft = () => store(draftKey, { title: title.value, text: text.value, afterword: afterword.value });
+  const count = h('small', { className: 'count' });
+  const showCount = () => { count.textContent = `${text.value.length.toLocaleString()}자`; };
+  showCount();
+  title.oninput = afterword.oninput = keepDraft;
+  text.oninput = () => { showCount(); keepDraft(); };
 
   async function save() {
     if (!text.value.trim()) { toast('본문이 비어 있습니다.'); return false; }
     const fresh = await getWork(work.id);
-    let added = [{ id: episode?.id ?? newId(), title: title.value.trim() || title.placeholder, text: text.value.replace(/\r\n?/g, '\n').trimEnd() }];
+    const extra = { afterword: afterword.value.trim() };
+    const fallback = `${fresh.episodes.length + 1}화`;
+    let added = [{ id: episode?.id ?? newId(), title: title.value.trim() || episode?.title || fallback, added: episode ? episode.added : Date.now(), text: text.value.replace(/\r\n?/g, '\n').trimEnd(), ...extra }];
     if (episode) {
       fresh.episodes = fresh.episodes.map(e => e.id === episode.id ? added[0] : e);
     } else {
       const parts = splitEpisodes(text.value);
       if (parts.length > 1 && confirm(`회차 제목이 여러 개 보입니다. ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}\n\n"취소"를 누르면 한 회차로 저장합니다.`)) {
-        added = parts.map(p => ({ id: newId(), ...p }));
+        // The afterword belongs to the last episode of the pasted block.
+        added = parts.map((p, i) => ({ id: newId(), added: Date.now(), ...p, afterword: i === parts.length - 1 ? extra.afterword : '' }));
       }
       fresh.episodes.push(...added);
     }
@@ -162,16 +309,17 @@ function episodeForm(work, episode) {
 
   const back = episode ? `#/read/${work.id}/${episode.id}` : '#/work/' + work.id;
   return [
-    header(episode ? '회차 수정' : '회차 추가', back),
-    draft ? h('p', { className: 'hint', textContent: '저장하지 않은 내용을 불러왔습니다.' }) : null,
-    h('label', { htmlFor: 'title', textContent: '회차 제목' }), title,
-    h('label', { htmlFor: 'text', textContent: '본문' }), text,
-    h('div', { className: 'row' },
-      button('저장', async () => { if (await save()) location.replace(back); }, 'primary grow'),
-      episode ? null : button('저장하고 다음 회차', async () => {
+    h('div', { className: 'topbar' }, header(episode ? '회차 수정' : '회차 추가', back)),
+    draft ? h('div', { className: 'notice' },
+      h('span', { textContent: '저장하지 않은 내용을 불러왔습니다.' }),
+      button('버리기', () => { drop(draftKey); render(); }, 'plain')) : null,
+    h('div', { className: 'sheet' }, title, text, count),
+    h('div', { className: 'sheet' }, h('label', { htmlFor: 'afterword', className: 'section', textContent: '작품후기' }), afterword),
+    h('div', { className: 'bottombar' }, h('div', {},
+      episode ? null : button('저장 후 다음 회차', async () => {
         if (await save()) { await render(); toast('저장했습니다.'); }
-      }, 'grow'),
-      draft ? button('임시 내용 버리기', () => { drop(draftKey); render(); }) : null),
+      }, 'outline'),
+      button('저장', async () => { if (await save()) location.replace(back); }, 'primary grow'))),
   ];
 }
 
@@ -184,15 +332,20 @@ function readScreen(work, episode) {
     return b;
   };
   store('last:' + work.id, episode.id);
+  store('readAt:' + work.id, Date.now());
+
+  const panel = settingsPanel();
+  const gear = button('⚙\uFE0E', () => {
+    panel.hidden = !panel.hidden;
+    gear.setAttribute('aria-expanded', !panel.hidden);
+  }, 'gear');
+  gear.ariaLabel = '읽기 설정';
+  gear.setAttribute('aria-expanded', false);
 
   return [
-    header(episode.title, '#/work/' + work.id),
-    h('div', { className: 'row' },
-      button('가−', () => setSetting({ size: Math.max(11, settings.size - 1) })),
-      button('가+', () => setSetting({ size: Math.min(28, settings.size + 1) })),
-      h('select', { ariaLabel: '글꼴', className: 'grow', onchange: event => setSetting({ font: event.target.value }) },
-        ...Object.entries(FONTS).map(([key, [label]]) => h('option', { value: key, textContent: label, selected: key === settings.font })))),
+    h('div', { className: 'topbar' }, header(episode.title, '#/work/' + work.id, gear), panel),
     h('article', { textContent: episode.text }),
+    episode.afterword ? h('section', { className: 'note' }, h('strong', { textContent: '작품후기' }), h('p', { textContent: episode.afterword })) : null,
     h('div', { className: 'row' }, step(-1), step(1)),
     h('div', { className: 'row' },
       link('이 회차 수정', `#/edit/${work.id}/${episode.id}`),
@@ -202,6 +355,49 @@ function readScreen(work, episode) {
         fresh.episodes = fresh.episodes.filter(e => e.id !== episode.id);
         await saveWork(fresh);
         location.replace('#/work/' + work.id);
+      })),
+  ];
+}
+
+// ---------- shared from other apps ----------
+
+// The service worker puts text shared from Samsung Notes or a memo app here.
+async function sharedItems() {
+  if (!('caches' in window)) return [];
+  const cache = await caches.open('shared-inbox');
+  const keys = [...await cache.keys()].sort((a, b) => a.url.localeCompare(b.url));
+  return Promise.all(keys.map(async key => ({ key, ...await (await cache.match(key)).json() })));
+}
+const removeShared = async key => (await caches.open('shared-inbox')).delete(key);
+
+async function shareScreen() {
+  const items = await sharedItems();
+  const item = items[0];
+  if (!item) return [header('공유받은 글', '#/'), h('p', { className: 'hint', textContent: '공유받은 글이 없습니다.' })];
+  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+
+  const choose = work => async () => {
+    const draftKey = `draft:${work.id}:new`;
+    if (load(draftKey, null) && !confirm('이 작품에 작성 중인 새 회차가 있습니다. 공유받은 글로 바꿀까요?')) return;
+    store(draftKey, { title: item.title, text: item.text });
+    // Keep the shared copy unless the draft really was stored.
+    if (load(draftKey, null)?.text !== item.text) return alert('글이 너무 커서 옮기지 못했습니다. TXT 파일로 저장한 뒤 "TXT 파일 추가"를 사용하세요.');
+    await removeShared(item.key);
+    go('#/add/' + work.id);
+  };
+
+  return [
+    header('공유받은 글', '#/'),
+    items.length > 1 ? h('p', { className: 'hint', textContent: `${items.length}개 중 첫 번째 글입니다.` }) : null,
+    h('p', { className: 'summary preview', textContent: [item.title, item.text.slice(0, 200)].filter(Boolean).join('\n') }),
+    h('p', { className: 'hint', textContent: works.length ? '넣을 작품을 선택하세요. 확인하고 저장할 수 있습니다.' : '작품을 먼저 만드세요. 만든 뒤 내 서재 첫 화면에서 이 글을 다시 열 수 있습니다.' }),
+    h('div', { className: 'row' }, ...works.map(w => button(w.title, choose(w), 'grow'))),
+    h('div', { className: 'row' },
+      link('+ 새 작품', '#/new'),
+      button('이 글 버리기', async () => {
+        if (!confirm('공유받은 글을 버릴까요? 원래 앱의 메모는 그대로 남습니다.')) return;
+        await removeShared(item.key);
+        await render();
       })),
   ];
 }
@@ -235,6 +431,7 @@ async function render() {
 
   let nodes;
   if (screen === 'new') nodes = workForm();
+  else if (screen === 'share') nodes = await shareScreen();
   else if (screen === 'rename' && work) nodes = workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
@@ -271,7 +468,7 @@ txtInput.onchange = async () => {
       if (!(parts.length > 1 && confirm(`${file.name}: ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}\n\n"취소"를 누르면 한 회차로 저장합니다.`))) {
         parts = [{ title: name, text: text.replace(/\r\n?/g, '\n').trimEnd() }];
       }
-      work.episodes.push(...parts.map(p => ({ id: newId(), ...p })));
+      work.episodes.push(...parts.map(p => ({ id: newId(), added: Date.now(), ...p })));
       count += parts.length;
     }
     await saveWork(work);

@@ -26,6 +26,13 @@ function splitEpisodes(text) {
   return episodes;
 }
 
+function readAgo(then, now) {
+  if (now - then < 60 * 60 * 1000) return '방금 본';
+  const day = t => new Date(t).setHours(0, 0, 0, 0);
+  const days = Math.round((day(now) - day(then)) / 86400000);
+  return days ? `${days}일 전 본` : '오늘 본';
+}
+
 // Korean Notepad files are often CP949 or UTF-16 instead of UTF-8.
 function decodeText(buffer) {
   const b = new Uint8Array(buffer);
@@ -64,7 +71,8 @@ function isBackup(data) {
   const str = v => typeof v === 'string';
   return data?.app === 'my-library' && Array.isArray(data.works) && data.works.every(w =>
     str(w?.id) && str(w.title) && Array.isArray(w.episodes) &&
+    (!w.cover || (str(w.cover) && w.cover.startsWith('data:image/'))) &&
     w.episodes.every(e => str(e?.id) && str(e.title) && str(e.text)));
 }
 
-if (typeof module !== 'undefined') module.exports = { splitEpisodes, decodeText, mergeWorks, isBackup };
+if (typeof module !== 'undefined') module.exports = { splitEpisodes, decodeText, mergeWorks, isBackup, readAgo };
