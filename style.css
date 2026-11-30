@@ -1,0 +1,34 @@
+:root { color-scheme: dark; --bg: #000; --fg: #fff; --sub: #8a8a8a; --line: #2a2a2a; --accent: #03c75a; --on-accent: #000; --size: 14px; }
+
+@font-face { font-family: "App Pretendard"; src: url("fonts/Pretendard-Regular.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "App Nanum Gothic"; src: url("fonts/nanum-gothic-korean-400-normal.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "App Nanum Gothic"; src: url("fonts/nanum-gothic-latin-400-normal.woff2") format("woff2"); font-display: swap; unicode-range: U+0000-00FF, U+2000-206F; }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, -apple-system, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
+
+header { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
+h1 { font-size: 20px; margin: 0; flex: 1; overflow-wrap: anywhere; }
+
+button, .button { font: inherit; font-size: 15px; min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button:disabled { opacity: .35; cursor: default; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.row > .grow { flex: 1; }
+
+ul { list-style: none; padding: 0; margin: 0; }
+li { border-bottom: 1px solid var(--line); }
+li a { display: block; padding: 14px 2px; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+li a.current { color: var(--accent); font-weight: 700; }
+small, .hint { color: var(--sub); font-size: 13px; }
+li small { display: block; margin-top: 4px; font-weight: 400; }
+.hint { line-height: 1.6; }
+
+label { display: block; font-size: 14px; margin: 12px 0 4px; }
+input[type="text"], textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); }
+textarea { min-height: 45vh; resize: vertical; line-height: 1.6; }
+
+article { color: #d2d2d2; font-family: var(--font, system-ui), sans-serif; font-size: var(--size); line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; word-break: keep-all; padding: 8px 0 24px; }
+select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 10px 16px; border-radius: 8px; font-size: 14px; max-width: 90vw; }
