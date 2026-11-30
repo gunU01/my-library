@@ -56,6 +56,42 @@ function toast(message) {
   setTimeout(() => el.remove(), 2500);
 }
 
+// Small line icons drawn for this app.
+const ICONS = {
+  plus: 'M12 5v14M5 12h14',
+  search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
+  play: 'M9 6.5l9 5.5-9 5.5z',
+  save: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
+  restore: 'M12 15V4M7.500 8.500L12 4l4.500 4.500M5 19.500h14',
+};
+function icon(name) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'icon');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', ICONS[name]);
+  svg.append(path);
+  return svg;
+}
+
+// A confirmation sheet that rises from the bottom. Resolves true only for the confirm button.
+function ask(message, { ok = '확인', cancel = '취소', danger = false } = {}) {
+  return new Promise(resolve => {
+    const dialog = h('dialog', { className: 'ask' });
+    dialog.append(h('div', {},
+      h('p', { textContent: message }),
+      h('div', { className: 'row' },
+        button(cancel, () => dialog.close(''), 'grow'),
+        button(ok, () => dialog.close('ok'), danger ? 'danger grow' : 'primary grow'))));
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(''); };
+    dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue === 'ok'); };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 // ---------- settings ----------
 
 const FONTS = {
@@ -126,10 +162,11 @@ function settingsPanel() {
 
 // ---------- screens ----------
 
+// Works without a picture get a cover that looks like a book, with the title set on it.
 function coverImage(work) {
-  return work.cover
-    ? h('img', { className: 'cover', src: work.cover, alt: '' })
-    : h('span', { className: 'cover', textContent: work.title.slice(0, 1), ariaHidden: 'true' });
+  if (work.cover) return h('img', { className: 'cover', src: work.cover, alt: '' });
+  const tone = [...work.title].reduce((sum, ch) => sum + ch.codePointAt(0), 0) % 5;
+  return h('span', { className: `cover book tone${tone}`, ariaHidden: 'true' }, h('span', { textContent: work.title }));
 }
 
 // Where "continue" goes: the last opened episode, or the first one.
@@ -138,35 +175,104 @@ function resumePoint(work) {
   return { last, target: last ?? work.episodes[0] };
 }
 
+// How far into the whole work the reader is, from 0 to 1.
+function progress(work) {
+  const { last } = resumePoint(work);
+  return last ? (work.episodes.indexOf(last) + load('pos:' + last.id, 0)) / work.episodes.length : 0;
+}
+function meter(value) {
+  const bar = h('i', {});
+  bar.style.width = Math.round(value * 100) + '%';
+  return h('span', { className: 'meter', role: 'img', ariaLabel: `${Math.round(value * 100)}% 읽음` }, bar);
+}
+
+const backupMark = works => JSON.stringify(works).length;
+
+function backupSection(works) {
+  const done = load('backup', null);
+  const episodes = works.reduce((sum, w) => sum + w.episodes.length, 0);
+  const stale = works.length > 0 && done?.mark !== backupMark([...works].sort((x, y) => x.id.localeCompare(y.id)));
+  const state = !works.length ? '백업할 작품이 아직 없습니다.'
+    : !done ? '아직 백업한 적이 없습니다.'
+    : stale ? '마지막 백업 뒤에 바뀐 내용이 있습니다.'
+    : '마지막 백업 이후 바뀐 내용이 없습니다.';
+  const action = (name, title, detail, onclick) => {
+    const b = button('', onclick, 'action');
+    b.append(icon(name), h('span', {}, h('b', { textContent: title }), h('small', { textContent: detail })));
+    return b;
+  };
+  const exportButton = action('save', '백업 내보내기', '파일 하나로 저장', exportBackup);
+  exportButton.disabled = !works.length;
+
+  return h('section', { className: stale ? 'backup stale' : 'backup' },
+    h('h2', { textContent: '백업' }),
+    h('p', { className: 'state', textContent: state }),
+    h('p', { className: 'hint', textContent: [`작품 ${works.length}개, 회차 ${episodes}개`, done && `마지막 내보내기 ${new Date(done.at).toLocaleDateString('ko')}`].filter(Boolean).join(' / ') }),
+    h('div', { className: 'actions' }, exportButton,
+      action('restore', '백업 복원', '지금 있는 글은 그대로', () => backupInput.click())));
+}
+
 async function libraryScreen() {
   const readAt = w => load('readAt:' + w.id, 0);
-  const works = (await allWorks()).sort((a, b) => readAt(b) - readAt(a) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const all = await allWorks();
+  const genre = GENRES.includes(settings.genre) ? settings.genre : '';
+  const works = all.filter(w => !genre || w.genre === genre)
+    .sort((a, b) => readAt(b) - readAt(a) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const genreTabs = h('nav', { className: 'genres', ariaLabel: '장르' }, ...['', ...GENRES].map(name => {
+    const tab = button(name || '전체', () => { setSetting({ genre: name }); render(); }, 'genre');
+    tab.setAttribute('aria-pressed', name === genre);
+    return tab;
+  }));
   const shared = await sharedItems();
+  const recent = works.find(w => readAt(w) && resumePoint(w).last);
 
-  const card = w => {
-    const { last, target } = resumePoint(w);
-    const seen = readAt(w) ? readAgo(readAt(w), Date.now()) : null;
-    return h('li', { className: 'card' },
-      h('a', { className: 'info', href: '#/work/' + w.id },
-        coverImage(w),
-        h('span', {},
-          h('strong', { textContent: w.title }),
-          h('small', { textContent: w.platform || '' }),
-          h('small', { textContent: [seen, `${w.episodes.length}개 회차`].filter(Boolean).join(' · ') }))),
-      target ? h('a', { className: 'resume', href: `#/read/${w.id}/${target.id}` },
-        h('b', { textContent: last ? '이어보기 ›' : '첫화보기 ›' }),
-        h('small', { textContent: target.title })) : null);
+  const hero = w => {
+    const { last } = resumePoint(w);
+    return h('a', { className: 'continue', href: `#/read/${w.id}/${last.id}` },
+      coverImage(w),
+      h('span', { className: 'about' },
+        h('small', { textContent: readAgo(readAt(w), Date.now()) }),
+        h('strong', { textContent: w.title }),
+        h('span', { className: 'where', textContent: last.title }),
+        meter(progress(w)),
+        h('span', { className: 'go' }, icon('play'), '이어보기')));
   };
 
+  const row = w => {
+    const { last, target } = resumePoint(w);
+    const play = target ? h('a', { className: 'round', href: `#/read/${w.id}/${target.id}`, ariaLabel: `${w.title} ${last ? '이어보기' : '첫화보기'}` }, icon('play')) : null;
+    return h('li', { className: 'work' },
+      h('a', { className: 'info', href: '#/work/' + w.id },
+        coverImage(w),
+        h('span', { className: 'about' },
+          h('strong', { textContent: w.title }),
+          h('small', { textContent: [genre ? '' : w.genre, w.platform, `${w.episodes.length}화`].filter(Boolean).join(', ') }),
+          h('small', { textContent: last ? `${last.title}까지 읽음` : '읽기 전' }),
+          progress(w) ? meter(progress(w)) : null)),
+      play);
+  };
+
+  const add = link('', '#/new', 'button add');
+  add.append(icon('plus'), '새 작품');
+
+  const find = link('', '#/search', 'button plain find');
+  find.append(icon('search'));
+  find.ariaLabel = '검색';
+
   return [
-    header('보관함', null, link('+ 새 작품', '#/new', 'button plain')),
+    header('보관함', null, find, add),
+    all.length ? genreTabs : null,
     shared.length ? h('div', { className: 'row' }, link(`공유받은 글 ${shared.length}개`, '#/share', 'button primary grow')) : null,
-    h('p', { className: 'hint', textContent: `${works.length}개` }),
-    works.length ? h('ul', {}, ...works.map(card)) : h('p', { className: 'hint', textContent: '아직 작품이 없습니다. "새 작품"을 눌러 시작하세요. 백업 파일이 있다면 아래에서 복원할 수 있습니다.' }),
-    h('div', { className: 'row' }, button('백업 내보내기', exportBackup), button('백업 복원', () => backupInput.click())),
+    recent ? hero(recent) : null,
+    works.length
+      ? h('section', {}, h('h2', {}, genre ? genre + ' ' : '내 작품 ', h('em', { textContent: works.length })), h('ul', {}, ...works.map(row)))
+      : h('div', { className: 'empty' },
+        h('p', { textContent: genre ? `${genre} 작품이 아직 없습니다. 작품 수정에서 장르를 고를 수 있습니다.` : '아직 작품이 없습니다.' }),
+        link(genre ? `${genre} 작품 만들기` : '첫 작품 만들기', '#/new', 'button primary')),
+    backupSection([...all]),
     h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
-    h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
-    h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' })),
+      h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
+      h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' })),
   ];
 }
 
@@ -183,6 +289,29 @@ function workForm(work) {
   const title = h('input', { type: 'text', id: 'title', value: work?.title ?? '', required: true });
   const intro = h('textarea', { id: 'intro', className: 'intro', value: work?.intro ?? '', placeholder: '줄거리를 적어주세요.' });
   const keywords = h('input', { type: 'text', id: 'keywords', value: work?.keywords ?? '', placeholder: '쉼표나 #으로 구분 (예: 판타지, 회귀)' });
+  // A new work starts in the genre tab the reader came from.
+  let genre = work ? work.genre ?? '' : settings.genre ?? '';
+  const genreButtons = GENRES.map(name => {
+    const b = button(name, () => {
+      genre = genre === name ? '' : name;
+      markGenre();
+      if (KEYWORDS[genre]) { keywordTab = genre; picker2.redraw(); }
+    }, 'choicebox');
+    return b;
+  });
+  const markGenre = () => genreButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === genre));
+  markGenre();
+  if (KEYWORDS[genre]) keywordTab = genre;
+  const addedTags = () => parseTags(keywords.value);
+  const picker2 = keywordTable({
+    selected: addedTags,
+    own: parseTags(work?.keywords),
+    toggle: word => {
+      const rest = addedTags().filter(t => tagKey(t) !== tagKey(word));
+      keywords.value = (rest.length === addedTags().length ? [...rest, word] : rest).join(', ');
+    },
+  });
+  keywords.oninput = () => picker2.redraw();
   const platform = h('input', { type: 'text', id: 'platform', value: work?.platform ?? '', placeholder: '예: 조아라, 개인 메모' });
   let cover = work?.cover ?? '';
   const preview = h('div', {});
@@ -199,14 +328,16 @@ function workForm(work) {
       button('표지 빼기', () => { cover = ''; picker.value = ''; showCover(); }, 'plain'),
       picker),
     h('label', { htmlFor: 'title', textContent: '작품명' }), title,
+    h('label', { textContent: '장르' }), h('div', { className: 'genrepick' }, ...genreButtons),
     h('label', { htmlFor: 'intro', textContent: '작품소개 (줄거리)' }), intro,
     h('label', { htmlFor: 'keywords', textContent: '키워드' }), keywords,
+    h('details', {}, h('summary', { textContent: '키워드 골라 넣기' }), picker2),
     h('label', { htmlFor: 'platform', textContent: '연재처 (선택)' }), platform,
     h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' }))));
   form.onsubmit = async event => {
     event.preventDefault();
     if (!title.value.trim()) return toast('제목을 입력하세요.');
-    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover };
+    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, genre };
     await saveWork(saved);
     navigator.storage?.persist?.();
     location.replace('#/work/' + saved.id);
@@ -216,7 +347,7 @@ function workForm(work) {
 
 function workScreen(work) {
   const { last, target } = resumePoint(work);
-  const tags = (work.keywords ?? '').split(/[,#]/).map(t => t.trim()).filter(Boolean);
+  const tags = parseTags(work.keywords);
 
   const episodeList = h('ul', {});
   const order = button('', () => { setSetting({ newestFirst: !settings.newestFirst }); fill(); }, 'plain');
@@ -239,9 +370,9 @@ function workScreen(work) {
     work.episodes.length ? episodeList : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
   const infoView = h('div', { hidden: true },
     h('p', { className: 'summary', textContent: work.intro || '작품소개가 없습니다.' }),
-    h('div', { className: 'tags' }, ...tags.map(t => h('span', { textContent: '#' + t }))),
+    h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; go('#/search'); }, 'chip'))),
     h('div', { className: 'row' }, link('작품 정보 수정', '#/rename/' + work.id), button('작품 삭제', async () => {
-      if (!confirm(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.`)) return;
+      if (!await ask(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.`, { ok: '삭제', danger: true })) return;
       await removeWork(work.id);
       go('#/');
     })));
@@ -262,7 +393,7 @@ function workScreen(work) {
       coverImage(work),
       h('div', {},
         h('h2', { textContent: work.title }),
-        h('small', { textContent: [work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
+        h('small', { textContent: [work.genre, work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
     h('div', { className: 'tabs' }, ...tabs),
     episodesView,
     infoView,
@@ -296,7 +427,7 @@ function episodeForm(work, episode) {
       fresh.episodes = fresh.episodes.map(e => e.id === episode.id ? added[0] : e);
     } else {
       const parts = splitEpisodes(text.value);
-      if (parts.length > 1 && confirm(`회차 제목이 여러 개 보입니다. ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}\n\n"취소"를 누르면 한 회차로 저장합니다.`)) {
+      if (parts.length > 1 && await ask(`회차 제목이 여러 개 보입니다. ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' })) {
         // The afterword belongs to the last episode of the pasted block.
         added = parts.map((p, i) => ({ id: newId(), added: Date.now(), ...p, afterword: i === parts.length - 1 ? extra.afterword : '' }));
       }
@@ -344,19 +475,153 @@ function readScreen(work, episode) {
 
   return [
     h('div', { className: 'topbar' }, header(episode.title, '#/work/' + work.id, gear), panel),
-    h('article', { textContent: episode.text }),
+    h('article', { onclick: () => {
+      if (!getSelection().toString()) app.classList.toggle('immersed');
+    } }, ...episodeText(episode)),
     episode.afterword ? h('section', { className: 'note' }, h('strong', { textContent: '작품후기' }), h('p', { textContent: episode.afterword })) : null,
-    h('div', { className: 'row' }, step(-1), step(1)),
+    h('nav', { className: 'bottombar reader' }, h('div', {}, step(-1), link('목록', '#/work/' + work.id, 'button'), step(1))),
     h('div', { className: 'row' },
       link('이 회차 수정', `#/edit/${work.id}/${episode.id}`),
       button('이 회차 삭제', async () => {
-        if (!confirm(`"${episode.title}"을 삭제할까요? 되돌릴 수 없습니다.`)) return;
+        if (!await ask(`"${episode.title}"을 삭제할까요? 되돌릴 수 없습니다.`, { ok: '삭제', danger: true })) return;
         const fresh = await getWork(work.id);
         fresh.episodes = fresh.episodes.filter(e => e.id !== episode.id);
         await saveWork(fresh);
         location.replace('#/work/' + work.id);
       })),
   ];
+}
+
+// ---------- search ----------
+
+// The table used both to filter a search and to tag a work.
+// selected() lists chosen keywords, toggle() flips one, and counts (search only) says how many works use each.
+let keywordTab = 'BL';
+function keywordTable({ selected, toggle, counts, own }) {
+  const table = h('div', { className: 'kw' });
+  const draw = () => {
+    const chosen = new Set(selected().map(tagKey));
+    const preset = new Set(Object.values(KEYWORDS).flat().flatMap(([, words]) => words.split(' ')).map(tagKey));
+    const mine = own.filter(t => !preset.has(tagKey(t)));
+    const rows = KEYWORDS[keywordTab].map(([name, words]) => [name, words.split(' ')]);
+    if (mine.length) rows.unshift(['내 키워드', mine]);
+    const scrolled = new Map([...table.querySelectorAll('.words')].map(el => [el.dataset.name, el.scrollLeft]));
+
+    table.replaceChildren(
+      h('div', { className: 'tabs' }, ...Object.keys(KEYWORDS).map(name => {
+        const tab = button(name, () => { keywordTab = name; draw(); }, 'tab');
+        tab.setAttribute('aria-pressed', name === keywordTab);
+        return tab;
+      })),
+      ...rows.map(([name, words]) => h('div', { className: 'kwrow' },
+        h('b', { textContent: name }),
+        h('div', { className: 'words' }, ...words.map(word => {
+          const count = counts?.get(tagKey(word)) ?? 0;
+          const b = button(word, () => { toggle(word); draw(); }, counts && !count ? 'word unused' : 'word');
+          if (count) b.append(h('em', { textContent: count }));
+          b.setAttribute('aria-pressed', chosen.has(tagKey(word)));
+          return b;
+        })))));
+    for (const el of table.querySelectorAll('.words')) {
+      el.dataset.name = el.previousSibling.textContent;
+      el.scrollLeft = scrolled.get(el.dataset.name) ?? 0;
+    }
+  };
+  draw();
+  table.redraw = draw;
+  return table;
+}
+
+// Kept while the app is open so that coming back from a result shows the same search.
+const search = { query: '', tags: [], sort: 'recent' };
+let findOnOpen = null; // a search hit the reader should scroll to
+
+async function searchScreen() {
+  const works = await allWorks();
+  const counts = new Map();
+  const own = new Map();
+  for (const w of works) {
+    for (const [key, tag] of new Map(parseTags(w.keywords).map(t => [tagKey(t), t]))) {
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+      own.set(key, tag);
+    }
+  }
+
+  const results = h('div', { ariaLive: 'polite' });
+  const picked = h('div', { className: 'picked' });
+  const input = h('input', { type: 'search', value: search.query, placeholder: '제목, 소개, 본문 검색', ariaLabel: '검색어', enterKeyHint: 'search' });
+
+  const toggle = word => {
+    const i = search.tags.findIndex(t => tagKey(t) === tagKey(word));
+    if (i < 0) search.tags.push(word); else search.tags.splice(i, 1);
+    show();
+  };
+  const table = keywordTable({ selected: () => search.tags, toggle, counts, own: [...own.values()] });
+
+  function show() {
+    picked.replaceChildren(...search.tags.map(tag => {
+      const chip = button(`#${tag} ✕`, () => { toggle(tag); table.redraw(); }, 'chip');
+      chip.ariaLabel = tag + ' 해제';
+      return chip;
+    }));
+    if (search.tags.length) picked.append(button('전체해제', () => { search.tags = []; table.redraw(); show(); }, 'plain'));
+
+    if (!search.query.trim() && !search.tags.length) {
+      results.replaceChildren(h('p', { className: 'empty', textContent: '검색어를 입력하거나 키워드를 고르세요.' }));
+      return;
+    }
+    const found = searchLibrary(works, search.query, search.tags);
+    const readAt = w => load('readAt:' + w.id, 0);
+    found.works.sort((a, b) => (search.sort === 'recent' ? readAt(b) - readAt(a) : 0) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+
+    const parts = [];
+    if (found.works.length) {
+      const sort = h('select', { ariaLabel: '정렬', onchange: () => { search.sort = sort.value; show(); } },
+        h('option', { value: 'recent', textContent: '최근 본 순' }),
+        h('option', { value: 'title', textContent: '제목순' }));
+      sort.value = search.sort;
+      parts.push(h('div', { className: 'resulthead' }, h('h2', {}, '작품 ', h('em', { textContent: found.works.length })), sort),
+        h('ul', {}, ...found.works.map(w => h('li', { className: 'work' },
+          h('a', { className: 'info', href: '#/work/' + w.id }, coverImage(w),
+            h('span', { className: 'about' }, h('strong', { textContent: w.title }),
+              h('small', { textContent: [w.platform, `${w.episodes.length}화`].filter(Boolean).join(', ') }),
+              h('small', { className: 'hashes', textContent: parseTags(w.keywords).map(t => '#' + t).join(' ') })))))));
+    }
+    if (found.episodes.length) {
+      parts.push(h('div', { className: 'resulthead' }, h('h2', {}, '회차 ', h('em', { textContent: found.episodes.length + (found.more ? '+' : '') }))),
+        h('ul', {}, ...found.episodes.map(({ work, episode, snippet }) => h('li', { className: 'hit' },
+          h('a', { href: `#/read/${work.id}/${episode.id}`, onclick: () => { findOnOpen = snippet ? { id: episode.id, query: search.query.trim() } : null; } },
+            h('small', { textContent: work.title }), h('strong', { textContent: episode.title }),
+            snippet ? h('p', { textContent: snippet }) : null)))));
+      if (found.more) parts.push(h('p', { className: 'hint', textContent: '처음 50개만 보여줍니다. 검색어를 더 길게 입력해 보세요.' }));
+    }
+    results.replaceChildren(...(parts.length ? parts : [h('p', { className: 'empty', textContent: search.tags.length > 1 ? '고른 키워드를 모두 가진 작품에서 찾지 못했습니다. 키워드를 줄여 보세요.' : '찾는 결과가 없습니다.' })]));
+  }
+
+  let timer;
+  input.oninput = () => {
+    search.query = input.value;
+    clearTimeout(timer);
+    timer = setTimeout(show, 150);
+  };
+  input.onkeydown = event => { if (event.key === 'Enter') input.blur(); };
+  show();
+
+  return [
+    h('div', { className: 'topbar' }, h('header', {}, link('‹', '#/'), input)),
+    table,
+    picked,
+    results,
+  ];
+}
+
+// The reader's text, with the searched words marked when opened from a search result.
+function episodeText(episode) {
+  const query = findOnOpen?.id === episode.id ? findOnOpen.query.normalize('NFC') : '';
+  findOnOpen = null;
+  const body = query ? episode.text.normalize('NFC') : episode.text;
+  const at = query ? body.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  return at < 0 ? [body] : [body.slice(0, at), h('mark', { textContent: body.slice(at, at + query.length) }), body.slice(at + query.length)];
 }
 
 // ---------- shared from other apps ----------
@@ -378,7 +643,7 @@ async function shareScreen() {
 
   const choose = work => async () => {
     const draftKey = `draft:${work.id}:new`;
-    if (load(draftKey, null) && !confirm('이 작품에 작성 중인 새 회차가 있습니다. 공유받은 글로 바꿀까요?')) return;
+    if (load(draftKey, null) && !await ask('이 작품에 작성 중인 새 회차가 있습니다. 공유받은 글로 바꿀까요?', { ok: '바꾸기' })) return;
     store(draftKey, { title: item.title, text: item.text });
     // Keep the shared copy unless the draft really was stored.
     if (load(draftKey, null)?.text !== item.text) return alert('글이 너무 커서 옮기지 못했습니다. TXT 파일로 저장한 뒤 "TXT 파일 추가"를 사용하세요.');
@@ -395,7 +660,7 @@ async function shareScreen() {
     h('div', { className: 'row' },
       link('+ 새 작품', '#/new'),
       button('이 글 버리기', async () => {
-        if (!confirm('공유받은 글을 버릴까요? 원래 앱의 메모는 그대로 남습니다.')) return;
+        if (!await ask('공유받은 글을 버릴까요? 원래 앱의 메모는 그대로 남습니다.', { ok: '버리기', danger: true })) return;
         await removeShared(item.key);
         await render();
       })),
@@ -406,6 +671,7 @@ async function shareScreen() {
 
 let reading = null; // episode id while the reader is open
 let renderSeq = 0;
+let shownHash = null;
 
 const ratio = () => {
   const max = document.documentElement.scrollHeight - innerHeight;
@@ -414,7 +680,15 @@ const ratio = () => {
 const savePosition = () => { if (reading) store('pos:' + reading, ratio()); };
 
 let scrollTimer;
+let lastY = 0;
 addEventListener('scroll', () => {
+  const y = scrollY;
+  if (reading && Math.abs(y - lastY) > 12) {
+    const atEnd = y + innerHeight >= document.documentElement.scrollHeight - 40;
+    const panelOpen = app.querySelector('.panel:not([hidden])');
+    app.classList.toggle('immersed', y > lastY && y > 60 && !atEnd && !panelOpen);
+    lastY = y;
+  }
   clearTimeout(scrollTimer);
   scrollTimer = setTimeout(savePosition, 200);
 }, { passive: true });
@@ -432,6 +706,7 @@ async function render() {
   let nodes;
   if (screen === 'new') nodes = workForm();
   else if (screen === 'share') nodes = await shareScreen();
+  else if (screen === 'search') nodes = await searchScreen();
   else if (screen === 'rename' && work) nodes = workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
@@ -440,16 +715,33 @@ async function render() {
   else nodes = await libraryScreen();
 
   if (seq !== renderSeq) return;
-  app.replaceChildren(...nodes.filter(Boolean));
-  scrollTo(0, 0);
-  if (screen === 'read' && episode) {
-    scrollTo(0, load('pos:' + episode.id, 0) * (document.documentElement.scrollHeight - innerHeight));
-    reading = episode.id;
+  const paint = () => {
+    app.classList.remove('immersed');
+    app.replaceChildren(...nodes.filter(Boolean));
+    scrollTo(0, 0);
+    if (screen === 'read' && episode) {
+      const hit = app.querySelector('article mark');
+      if (hit) hit.scrollIntoView({ block: 'center', behavior: 'instant' });
+      else scrollTo(0, load('pos:' + episode.id, 0) * (document.documentElement.scrollHeight - innerHeight));
+      lastY = scrollY;
+      reading = episode.id;
+    }
+  };
+  const moved = shownHash !== location.hash;
+  shownHash = location.hash;
+  if (moved && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    await document.startViewTransition(paint).updateCallbackDone;
+  } else {
+    paint();
   }
 }
 
 // The old screen is still in the DOM when this fires, so the position is still accurate.
-addEventListener('hashchange', () => { savePosition(); render(); });
+addEventListener('hashchange', () => {
+  savePosition();
+  document.querySelectorAll('dialog').forEach(d => d.close(''));
+  render();
+});
 
 // ---------- files ----------
 
@@ -465,7 +757,7 @@ txtInput.onchange = async () => {
       if (!text.trim()) continue;
       const name = file.name.replace(/\.txt$/i, '');
       let parts = splitEpisodes(text);
-      if (!(parts.length > 1 && confirm(`${file.name}: ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}\n\n"취소"를 누르면 한 회차로 저장합니다.`))) {
+      if (!(parts.length > 1 && await ask(`${file.name}: ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' }))) {
         parts = [{ title: name, text: text.replace(/\r\n?/g, '\n').trimEnd() }];
       }
       work.episodes.push(...parts.map(p => ({ id: newId(), added: Date.now(), ...p })));
@@ -487,6 +779,9 @@ async function exportBackup() {
   const url = URL.createObjectURL(file);
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  store('backup', { at: Date.now(), mark: backupMark(works) });
+  await render();
+  toast('백업 파일을 내보냈습니다.');
 }
 
 backupInput.onchange = async () => {
