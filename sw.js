@@ -1,7 +1,7 @@
 importScripts('lib.js');
 
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = 'my-library-v23';
+const VERSION = 'my-library-v24';
 const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'keywords.js', 'sync.js', 'seal.js', 'sealed-key.js', 'app.js', 'manifest.webmanifest', 'cat.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2', 'fonts/NanumSquareNeoTTF-bRg.woff2'];
 
