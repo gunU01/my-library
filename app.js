@@ -1094,8 +1094,10 @@ function enterApp() {
 
 function passphraseScreen() {
   const message = h('p', { role: 'status', textContent: '암호 문장을 입력해 주세요. 이 기기에서는 처음 한 번만 물어봐요.' });
-  const input = h('input', { type: 'password', id: 'phrase', ariaLabel: '암호 문장', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: false });
-  const reveal = h('input', { type: 'checkbox', onchange: () => { input.type = reveal.checked ? 'text' : 'password'; } });
+  // Not type="password": that blocks Korean input. The text is masked with CSS instead.
+  const input = h('input', { type: 'text', id: 'phrase', className: 'masked', ariaLabel: '암호 문장', autocomplete: 'off', autocapitalize: 'off', spellcheck: false });
+  input.setAttribute('autocorrect', 'off');
+  const reveal = h('input', { type: 'checkbox', onchange: () => input.classList.toggle('masked', !reveal.checked) });
   const submit = h('button', { className: 'primary', textContent: '들어가기' });
   const form = h('form', {}, input, h('label', {}, reveal, '입력한 글자 보기'), submit);
   const screen = h('div', { className: 'lock' }, h('h1', { textContent: '내 서재' }), message, form);
