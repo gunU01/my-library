@@ -77,26 +77,59 @@ function decodeText(buffer) {
   }
 }
 
-// Restoring a backup only adds what is missing; it never overwrites what is on the phone.
-function mergeWorks(current, incoming) {
+// The file decides the order of the episodes it knows. Episodes that are only on the phone
+// stay right after the episode they followed. Nothing is ever dropped.
+function followFileOrder(mine, file) {
+  const mineIds = new Set(mine.map(e => e.id));
+  const have = new Map(mine.map(e => [e.id, e]));
+  // With nothing in common there is no way to place the new ones: they go to the end.
+  if (!file.some(e => mineIds.has(e.id))) return [...mine, ...file];
+  const result = file.map(e => have.get(e.id) ?? e);
+  const inFile = new Set(file.map(e => e.id));
+  mine.forEach((episode, i) => {
+    if (!inFile.has(episode.id)) result.splice(i ? result.indexOf(mine[i - 1]) + 1 : 0, 0, episode);
+  });
+  return result;
+}
+
+const revisionKey = (workId, episode) => JSON.stringify([workId, episode.id, episode.title, episode.text]);
+
+// Restoring adds what is missing and follows the file's order. An episode whose title or text
+// differs is listed in `revisions` and replaced only if it is passed back in `approved`.
+// An approval counts only while the phone still has exactly the text the question was about.
+function mergeWorks(current, incoming, approved = []) {
   const byId = new Map(current.map(w => [w.id, w]));
-  const changed = [];
-  let added = 0;
+  const allowed = new Set(approved.map(r => revisionKey(r.workId, r.before) + revisionKey(r.workId, r.after)));
+  const result = { changed: [], added: 0, reordered: 0, replaced: 0, revisions: [] };
   for (const work of incoming) {
     const mine = byId.get(work.id);
     if (!mine) {
-      changed.push(work);
-      added += work.episodes.length;
+      result.changed.push(work);
+      result.added += work.episodes.length;
       continue;
     }
+    const fromFile = new Map(work.episodes.map(e => [e.id, e]));
     const have = new Set(mine.episodes.map(e => e.id));
-    const missing = work.episodes.filter(e => !have.has(e.id));
-    if (missing.length) {
-      changed.push({ ...mine, episodes: [...mine.episodes, ...missing] });
-      added += missing.length;
-    }
+    const added = work.episodes.filter(e => !have.has(e.id)).length;
+    let replaced = 0;
+    const ordered = followFileOrder(mine.episodes, work.episodes);
+    // Only the order of episodes that were already here counts as "reordered".
+    const reordered = ordered.filter(e => have.has(e.id)).some((e, i) => e.id !== mine.episodes[i].id);
+    const episodes = ordered.map(episode => {
+      const theirs = have.has(episode.id) ? fromFile.get(episode.id) : undefined;
+      if (!theirs || (theirs.title === episode.title && theirs.text === episode.text)) return episode;
+      const revision = { workId: work.id, workTitle: mine.title, before: episode, after: theirs };
+      result.revisions.push(revision);
+      if (!allowed.has(revisionKey(work.id, episode) + revisionKey(work.id, theirs))) return episode;
+      replaced++;
+      return { ...episode, title: theirs.title, text: theirs.text };
+    });
+    if (added || reordered || replaced) result.changed.push({ ...mine, episodes });
+    result.added += added;
+    result.replaced += replaced;
+    result.reordered += reordered ? 1 : 0;
   }
-  return { changed, added };
+  return result;
 }
 
 function isBackup(data) {
