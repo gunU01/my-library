@@ -1,8 +1,8 @@
 importScripts('lib.js');
 
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = 'my-library-v16';
-const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'keywords.js', 'app.js', 'manifest.webmanifest', 'cat.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
+const VERSION = 'my-library-v19';
+const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'keywords.js', 'sync.js', 'app.js', 'manifest.webmanifest', 'cat.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2', 'fonts/NanumSquareNeoTTF-bRg.woff2'];
 
 self.addEventListener('install', event => {
@@ -36,6 +36,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method === 'POST' && new URL(event.request.url).pathname.endsWith('/share-target')) {
     return event.respondWith(receiveShare(event.request));
   }
-  if (event.request.method !== 'GET') return;
+  // Requests to GitHub carry the access key and must never be answered from the cache.
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return;
   event.respondWith(caches.match(event.request, { ignoreSearch: true }).then(hit => hit || fetch(event.request)));
 });
