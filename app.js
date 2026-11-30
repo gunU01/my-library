@@ -22,8 +22,12 @@ async function run(mode, action) {
 }
 const allWorks = () => run('readonly', s => s.getAll());
 const getWork = id => run('readonly', s => s.get(id));
-const saveWork = work => run('readwrite', s => s.put(work));
-const removeWork = id => run('readwrite', s => s.delete(id));
+const saveWork = work => run('readwrite', s => s.put(work)).then(libraryChanged);
+const removeWork = id => run('readwrite', s => s.delete(id)).then(libraryChanged);
+
+// Sync writes in the background, so reading a work and saving it back must not be interrupted.
+// Never wait for the user while holding this.
+const locked = task => navigator.locks ? navigator.locks.request('library', task) : task();
 
 // Small per-device values: settings, reading position, unsaved drafts.
 const load = (key, fallback) => {
@@ -60,7 +64,13 @@ function toast(message) {
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
   menu: 'M4 7h16M4 12h16M4 17h16',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4',
+  list: 'M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010',
+  prev: 'M15 5l-7 7 7 7',
+  next: 'M9 5l7 7-7 7',
+  trash: 'M4 7h16M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10 11v5M14 11v5',
   close: 'M6 6l12 12M18 6L6 18',
+  sync: 'M19 8.500A7.500 7.500 0 0 0 5.500 9M5 4.500V9h4.500M5 15.500a7.500 7.500 0 0 0 13.500-.5M19 19.500V15h-4.500',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   save: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
   restore: 'M12 15V4M7.500 8.500L12 4l4.500 4.500M5 19.500h14',
@@ -104,11 +114,16 @@ const FONTS = {
 const LINE_HEIGHTS = [1.35, 1.5, 1.65, 1.8, 2, 2.2];
 const MARGINS = [6, 11, 16, 24, 32, 40]; // px on each side of the text
 const PRESETS = {
-  '촘촘': { size: 13, line: 0, margin: 1 },
-  '기본': { size: 14, line: 0, margin: 2 },
-  '큼직': { size: 18, line: 2, margin: 2 },
+  '촘촘': { size: 12, line: 0, margin: 1 },
+  '기본': { size: 13, line: 0, margin: 2 },
+  '큼직': { size: 17, line: 2, margin: 2 },
 };
-const settings = { ...PRESETS['기본'], font: 'pretendard', wrap: 'keep-all', ...load('settings', {}) };
+const saved = load('settings', {});
+const settings = { ...PRESETS['기본'], font: 'pretendard', wrap: 'keep-all', ...saved };
+if (!saved.compact) {
+  if (saved.size) settings.size = saved.size - 1;
+  settings.compact = true;
+}
 
 function applySettings() {
   const style = document.documentElement.style;
@@ -122,6 +137,7 @@ function setSetting(patch) {
   Object.assign(settings, patch);
   store('settings', settings);
   applySettings();
+  relayout();
 }
 
 function settingsPanel() {
@@ -152,7 +168,7 @@ function settingsPanel() {
 
   const panel = h('div', { className: 'panel', hidden: true },
     line('프리셋', ...Object.entries(PRESETS).map(([name, preset]) => button(name, () => apply(preset)))),
-    stepper('글자크기', 'size', 11, 28, v => String(v)),
+    stepper('글자크기', 'size', 10, 28, v => String(v)),
     stepper('줄간격', 'line', 0, LINE_HEIGHTS.length - 1, v => `${v + 1} / ${LINE_HEIGHTS.length}`),
     stepper('좌우여백', 'margin', 0, MARGINS.length - 1, v => `${v + 1} / ${MARGINS.length}`),
     choices('글꼴', 'font', Object.entries(FONTS).map(([key, [label]]) => [key, label])),
@@ -223,17 +239,22 @@ function openMenu(works) {
   closeButton.ariaLabel = '메뉴 닫기';
   const create = link('', '#/new', 'button menuitem');
   create.append(icon('plus'), '새 작품');
+  const sync = link('', '#/sync', 'button menuitem');
+  sync.append(icon('sync'), 'GitHub 동기화');
   dialog.append(h('div', {},
     h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
     create,
+    sync,
+    h('p', { className: 'hint sync-status' }),
     backupSection(works, close),
     h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
       h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
-      h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' }))));
+      h('p', { className: 'hint', textContent: '글은 이 휴대전화에 저장됩니다. GitHub 동기화를 연결하지 않았다면 앱이나 브라우저 데이터를 지울 때 함께 사라지니, 백업 파일을 다른 곳에도 보관하세요.' }))));
   dialog.onclick = event => { if (event.target === dialog) close(); };
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
   dialog.showModal();
+  showSyncText();
 }
 
 async function libraryScreen() {
@@ -332,8 +353,13 @@ async function workForm(work) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (!title.value.trim()) return toast('제목을 입력하세요.');
-    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, genre, author: author.value.trim() };
-    await saveWork(saved);
+    const fields = { title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, genre, author: author.value.trim() };
+    const saved = await locked(async () => {
+      const current = work ? await getWork(work.id) ?? work : { id: newId(), episodes: [] };
+      const next = { ...current, ...fields };
+      await saveWork(next);
+      return next;
+    });
     navigator.storage?.persist?.();
     location.replace('#/work/' + saved.id);
   };
@@ -344,31 +370,31 @@ function workScreen(work) {
   const { last, target } = resumePoint(work);
   const tags = parseTags(work.keywords);
 
-  const episodeList = h('ul', {});
-  const order = button('', () => { setSetting({ newestFirst: !settings.newestFirst }); fill(); }, 'plain');
+  const rows = h('ul', {});
+  const order = button('', () => { setSetting({ newestFirst: !settings.newestFirst }); fill(); }, 'plain order');
   const fill = () => {
     order.textContent = settings.newestFirst ? '↓↑ 최신화부터' : '↓↑ 1화부터';
     const episodes = settings.newestFirst ? [...work.episodes].reverse() : work.episodes;
-    episodeList.replaceChildren(...episodes.map(e => h('li', { className: e === last ? 'episode current' : 'episode' },
+    rows.replaceChildren(...episodes.map(e => h('li', { className: e === last ? 'episode current' : 'episode' },
       h('a', { href: `#/read/${work.id}/${e.id}` },
-        h('span', {}, h('strong', { textContent: e.title }),
+        h('span', { className: 'about' }, h('strong', { textContent: e.title }),
           h('small', { textContent: [`${e.text.length.toLocaleString()}자`, e.added && new Date(e.added).toLocaleDateString('ko')].filter(Boolean).join(' · ') })),
         h('b', { textContent: '보기' })))));
   };
   fill();
 
   const episodesView = h('div', {},
-    h('div', { className: 'row between' },
-      link('+ 붙여넣기', '#/add/' + work.id, 'button grow'),
-      button('+ TXT 파일', () => { txtInput.dataset.work = work.id; txtInput.click(); }, 'grow'),
+    h('div', { className: 'between' },
+      link('+ 붙여넣기', '#/add/' + work.id, 'button plain'),
+      button('+ TXT 파일', () => { txtInput.dataset.work = work.id; txtInput.click(); }, 'plain'),
       order),
-    work.episodes.length ? episodeList : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
+    work.episodes.length ? rows : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
   const infoView = h('div', { hidden: true },
     h('p', { className: 'summary', textContent: work.intro || '작품소개가 없습니다.' }),
     h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; go('#/search'); }, 'chip'))),
     h('div', { className: 'row' }, link('작품 정보 수정', '#/rename/' + work.id), button('작품 삭제', async () => {
-      if (!await ask(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.`, { ok: '삭제', danger: true })) return;
-      await removeWork(work.id);
+      if (!await ask(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
+      await locked(() => removeWork(work.id));
       go('#/');
     })));
 
@@ -404,31 +430,47 @@ function episodeForm(work, episode) {
   const initial = { ...episode, ...draft };
   const title = h('input', { type: 'text', id: 'title', className: 'subtitle', ariaLabel: '소제목', value: initial.title ?? '', placeholder: '소제목을 입력하세요.' });
   const text = h('textarea', { id: 'text', className: 'body', ariaLabel: '본문', value: initial.text ?? '', placeholder: '본문을 입력하거나 붙여넣으세요.' });
-  const afterword = h('textarea', { id: 'afterword', className: 'afterword', value: initial.afterword ?? '', placeholder: '작품 후기를 입력하세요.' });
-  const keepDraft = () => store(draftKey, { title: title.value, text: text.value, afterword: afterword.value });
+  const keepDraft = () => store(draftKey, { title: title.value, text: text.value });
   const count = h('small', { className: 'count' });
   const showCount = () => { count.textContent = `${text.value.length.toLocaleString()}자`; };
   showCount();
-  title.oninput = afterword.oninput = keepDraft;
+  title.oninput = keepDraft;
   text.oninput = () => { showCount(); keepDraft(); };
+
+  let savedId = episode?.id;
 
   async function save() {
     if (!text.value.trim()) { toast('본문이 비어 있습니다.'); return false; }
-    const fresh = await getWork(work.id);
-    const extra = { afterword: afterword.value.trim() };
-    const fallback = `${fresh.episodes.length + 1}화`;
-    let added = [{ id: episode?.id ?? newId(), title: title.value.trim() || episode?.title || fallback, added: episode ? episode.added : Date.now(), text: text.value.replace(/\r\n?/g, '\n').trimEnd(), ...extra }];
-    if (episode) {
-      fresh.episodes = fresh.episodes.map(e => e.id === episode.id ? added[0] : e);
-    } else {
-      const parts = splitEpisodes(text.value);
-      if (parts.length > 1 && await ask(`회차 제목이 여러 개 보입니다. ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' })) {
-        // The afterword belongs to the last episode of the pasted block.
-        added = parts.map((p, i) => ({ id: newId(), added: Date.now(), ...p, afterword: i === parts.length - 1 ? extra.afterword : '' }));
-      }
-      fresh.episodes.push(...added);
+    const body = text.value.replace(/\r\n?/g, '\n').trimEnd();
+    let parts = null;
+    if (!episode) {
+      const found = splitEpisodes(text.value);
+      if (found.length > 1 && await ask(`회차 제목이 여러 개 보입니다. ${found.length}개 회차로 나눌까요?\n\n${found.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' })) parts = found;
     }
-    await saveWork(fresh);
+    let keptBoth = false;
+    await locked(async () => {
+      const fresh = await getWork(work.id) ?? { ...work };
+      const name = title.value.trim() || episode?.title || `${fresh.episodes.length + 1}화`;
+      if (episode) {
+        const edited = { ...episode, title: name, text: body };
+        const current = fresh.episodes.find(e => e.id === episode.id);
+        if (current && !Sync.same(current, episode) && !Sync.same(current, edited)) {
+          // Another device changed this episode while it was open here: keep both versions.
+          keptBoth = true;
+          savedId = newId();
+          fresh.episodes = fresh.episodes.flatMap(e => e === current ? [e, { ...edited, id: savedId, title: `${name} (충돌 사본)` }] : [e]);
+        } else {
+          fresh.episodes = current ? fresh.episodes.map(e => e === current ? edited : e) : [...fresh.episodes, edited];
+        }
+      } else {
+        const added = parts
+          ? parts.map(p => ({ id: newId(), added: Date.now(), ...p }))
+          : [{ id: newId(), title: name, added: Date.now(), text: body }];
+        fresh.episodes = [...fresh.episodes, ...added];
+      }
+      await saveWork(fresh);
+    });
+    if (keptBoth) alert('수정하는 동안 다른 기기에서도 이 회차가 바뀌었어요. 두 글을 모두 남겼습니다.');
     drop(draftKey);
     return true;
   }
@@ -440,22 +482,75 @@ function episodeForm(work, episode) {
       h('span', { textContent: '저장하지 않은 내용을 불러왔습니다.' }),
       button('버리기', () => { drop(draftKey); render(); }, 'plain')) : null,
     h('div', { className: 'sheet' }, title, text, count),
-    h('div', { className: 'sheet' }, h('label', { htmlFor: 'afterword', className: 'section', textContent: '작품후기' }), afterword),
     h('div', { className: 'bottombar' }, h('div', {},
       episode ? null : button('저장 후 다음 회차', async () => {
         if (await save()) { await render(); toast('저장했습니다.'); }
       }, 'outline'),
-      button('저장', async () => { if (await save()) location.replace(back); }, 'primary grow'))),
+      button('저장', async () => { if (await save()) location.replace(episode ? `#/read/${work.id}/${savedId}` : back); }, 'primary grow'))),
   ];
+}
+
+const PAGE_GAP = 40;
+let openAt = null; // 'start' or 'end' when moving between episodes; otherwise the saved place
+let pager = null; // the open reader
+
+// Splits the text into screen-sized pages with CSS columns, so no line is ever cut in half.
+function createPager(view, article, number, episode, moved) {
+  let page = 0;
+  let count = 1;
+  const step = () => view.clientWidth + PAGE_GAP;
+
+  function show(target) {
+    page = Math.max(0, Math.min(count - 1, target));
+    article.style.transform = `translateX(${-page * step()}px)`;
+    number.textContent = `${page + 1} / ${count}`;
+    const ratio = count > 1 ? page / (count - 1) : 0;
+    store('pos:' + episode.id, ratio);
+    moved(page, count, count > 1 ? ratio : 1);
+  }
+  // Re-count after the size, font or screen changes, staying at the same place in the text.
+  function layout(ratio = count > 1 ? page / (count - 1) : 0) {
+    if (!view.clientWidth) return;
+    article.classList.remove('turning');
+    article.style.columnWidth = view.clientWidth + 'px';
+    count = Math.max(1, Math.round((article.scrollWidth + PAGE_GAP) / step()));
+    show(Math.round(ratio * (count - 1)));
+  }
+  function start(at) {
+    layout(at === 'end' ? 1 : at === 'start' ? 0 : load('pos:' + episode.id, 0));
+    const hit = article.querySelector('mark');
+    if (hit) show(Math.floor((hit.getBoundingClientRect().left - article.getBoundingClientRect().left) / step()));
+  }
+  const turn = direction => {
+    if (page + direction < 0 || page + direction >= count) return false;
+    article.classList.add('turning');
+    show(page + direction);
+    return true;
+  };
+  return { start, layout: () => layout(), turn, show };
+}
+
+function episodeList(work, episode, open) {
+  const dialog = h('dialog', { className: 'ask episodes' });
+  const rows = work.episodes.map(e => {
+    const row = button(e.title, () => { dialog.close(); if (e !== episode) open(e, 'start'); }, e === episode ? 'listrow current' : 'listrow');
+    if (e === episode) row.setAttribute('aria-current', 'true');
+    return row;
+  });
+  dialog.append(h('div', {}, h('h2', { textContent: '회차 목록' }), h('div', { className: 'listrows' }, ...rows)));
+  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
+  rows[work.episodes.indexOf(episode)].scrollIntoView({ block: 'center' });
 }
 
 function readScreen(work, episode) {
   const index = work.episodes.indexOf(episode);
-  const step = offset => {
-    const target = work.episodes[index + offset];
-    const b = button(offset < 0 ? '‹ 이전 화' : '다음 화 ›', () => location.replace(`#/read/${work.id}/${target?.id}`), 'grow');
-    b.disabled = !target;
-    return b;
+  const open = (target, at) => {
+    openAt = at;
+    document.documentElement.dataset.turn = work.episodes.indexOf(target) > index ? 'next' : 'prev';
+    location.replace(`#/read/${work.id}/${target.id}`);
   };
   store('last:' + work.id, episode.id);
   store('readAt:' + work.id, Date.now());
@@ -468,23 +563,93 @@ function readScreen(work, episode) {
   gear.ariaLabel = '읽기 설정';
   gear.setAttribute('aria-expanded', false);
 
-  return [
-    h('div', { className: 'topbar' }, header(episode.title, '#/work/' + work.id, gear), panel),
-    h('article', { onclick: () => {
-      if (!getSelection().toString()) app.classList.toggle('immersed');
-    } }, ...episodeText(episode)),
-    episode.afterword ? h('section', { className: 'note' }, h('strong', { textContent: '작품후기' }), h('p', { textContent: episode.afterword })) : null,
-    h('nav', { className: 'bottombar reader' }, h('div', {}, step(-1), link('목록', '#/work/' + work.id, 'button'), step(1))),
-    h('div', { className: 'row' },
-      link('이 회차 수정', `#/edit/${work.id}/${episode.id}`),
-      button('이 회차 삭제', async () => {
-        if (!await ask(`"${episode.title}"을 삭제할까요? 되돌릴 수 없습니다.`, { ok: '삭제', danger: true })) return;
-        const fresh = await getWork(work.id);
-        fresh.episodes = fresh.episodes.filter(e => e.id !== episode.id);
-        await saveWork(fresh);
-        location.replace('#/work/' + work.id);
-      })),
-  ];
+  const edit = link('', `#/edit/${work.id}/${episode.id}`, 'button plain iconbutton');
+  edit.append(icon('edit'));
+  edit.ariaLabel = '이 회차 수정';
+  const remove = button('', async () => {
+    if (!await ask(`"${episode.title}"을 삭제할까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
+    await locked(async () => {
+      const fresh = await getWork(work.id);
+      if (fresh) await saveWork({ ...fresh, episodes: fresh.episodes.filter(e => e.id !== episode.id) });
+    });
+    location.replace('#/work/' + work.id);
+  }, 'plain iconbutton');
+  remove.append(icon('trash'));
+  remove.ariaLabel = '이 회차 삭제';
+
+  const article = h('article', {}, ...episodeText(episode));
+  const view = h('div', { className: 'pager' }, article);
+  const number = h('output', { className: 'pagenumber', ariaLabel: '페이지' });
+  const slider = h('input', { type: 'range', min: 0, ariaLabel: '페이지 이동' });
+  const percent = h('output', {});
+  const controller = createPager(view, article, number, episode, (page, count, ratio) => {
+    slider.max = Math.max(1, count - 1);
+    slider.value = count > 1 ? page : 1;
+    slider.disabled = count < 2;
+    slider.style.setProperty('--done', ratio * 100 + '%');
+    percent.textContent = Math.round(ratio * 100) + '%';
+  });
+  slider.oninput = () => controller.show(Number(slider.value));
+
+  // One step forward or back: a page, or the neighbouring episode at the ends.
+  function advance(direction) {
+    if (controller.turn(direction)) return;
+    const target = work.episodes[index + direction];
+    if (target) open(target, direction > 0 ? 'start' : 'end');
+    else toast(direction > 0 ? '마지막 화입니다.' : '첫 화입니다.');
+  }
+  function tap(zone) {
+    if (!panel.hidden) { gear.click(); return; }
+    if (zone === 0) app.classList.toggle('immersed');
+    else { app.classList.add('immersed'); advance(zone); }
+  }
+
+  let down = null;
+  let swiped = false;
+  const surface = h('div', { className: 'surface' }, view, number);
+  surface.onpointerdown = event => { down = { x: event.clientX, y: event.clientY }; swiped = false; };
+  surface.onpointerup = event => {
+    if (!down) return;
+    const dx = event.clientX - down.x;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(event.clientY - down.y)) { swiped = true; tap(dx < 0 ? 1 : -1); }
+    down = null;
+  };
+  surface.onclick = event => {
+    if (swiped || getSelection().toString()) return;
+    const box = surface.getBoundingClientRect();
+    const third = Math.floor((event.clientX - box.left) / (box.width / 3));
+    tap(third <= 0 ? -1 : third >= 2 ? 1 : 0);
+  };
+
+  const tool = (name, label, onclick) => {
+    const b = button('', onclick, 'tool');
+    b.append(icon(name), h('span', { textContent: label }));
+    return b;
+  };
+  const jump = (offset, name, label) => {
+    const target = work.episodes[index + offset];
+    const b = tool(name, label, () => open(target, 'start'));
+    b.disabled = !target;
+    return b;
+  };
+
+  const screen = h('div', { className: 'reading' },
+    surface,
+    h('div', { className: 'topbar' }, header(episode.title, '#/work/' + work.id, edit, remove, gear), panel),
+    h('nav', { className: 'bottombar reader' },
+      h('div', { className: 'progress' }, slider, percent),
+      h('div', { className: 'tools' },
+        tool('list', '목록', () => episodeList(work, episode, open)),
+        jump(-1, 'prev', '이전'), jump(1, 'next', '다음'))));
+
+  if (!load('tapHint', false)) {
+    const hint = button('', () => { store('tapHint', true); hint.remove(); }, 'taphint');
+    hint.append(...['왼쪽\n이전', '가운데\n메뉴', '오른쪽\n다음'].map(text => h('span', { textContent: text })));
+    screen.append(hint);
+  }
+
+  pager = { ...controller, advance, view };
+  return [screen];
 }
 
 // ---------- search ----------
@@ -660,37 +825,21 @@ async function shareScreen() {
 
 // ---------- router and reading position ----------
 
-let reading = null; // episode id while the reader is open
 let renderSeq = 0;
 let shownHash = null;
 
-const ratio = () => {
-  const max = document.documentElement.scrollHeight - innerHeight;
-  return max > 0 ? scrollY / max : 0;
-};
-const savePosition = () => { if (reading) store('pos:' + reading, ratio()); };
-
-let scrollTimer;
-let lastY = 0;
-addEventListener('scroll', () => {
-  const y = scrollY;
-  if (reading && Math.abs(y - lastY) > 12) {
-    const atEnd = y + innerHeight >= document.documentElement.scrollHeight - 40;
-    const panelOpen = app.querySelector('.panel:not([hidden])');
-    app.classList.toggle('immersed', y > lastY && y > 60 && !atEnd && !panelOpen);
-    lastY = y;
-  }
-  clearTimeout(scrollTimer);
-  scrollTimer = setTimeout(savePosition, 200);
-}, { passive: true });
-addEventListener('pagehide', savePosition);
-document.addEventListener('visibilitychange', savePosition);
+const relayout = () => requestAnimationFrame(() => pager?.layout());
+addEventListener('resize', relayout);
+document.fonts.addEventListener('loadingdone', relayout);
+addEventListener('keydown', event => {
+  if (!pager || !pager.view.isConnected || document.querySelector('dialog, .lock')) return;
+  if (event.key === 'ArrowRight') pager.advance(1);
+  else if (event.key === 'ArrowLeft') pager.advance(-1);
+});
 
 async function render() {
   if (!unlocked) return;
   const seq = ++renderSeq;
-  clearTimeout(scrollTimer);
-  reading = null;
   const [, screen = '', workId, episodeId] = location.hash.split('/');
   const work = workId ? await getWork(workId) : null;
   const episode = work?.episodes.find(e => e.id === episodeId);
@@ -699,6 +848,7 @@ async function render() {
   if (screen === 'new') nodes = await workForm();
   else if (screen === 'share') nodes = await shareScreen();
   else if (screen === 'search') nodes = await searchScreen();
+  else if (screen === 'sync') nodes = syncScreen();
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
@@ -707,19 +857,17 @@ async function render() {
   else nodes = await libraryScreen();
 
   if (seq !== renderSeq) return;
+  if (!(screen === 'read' && episode)) { pager = null; delete document.documentElement.dataset.turn; }
+  const reader = screen === 'read' && Boolean(episode);
   const paint = () => {
-    app.classList.remove('immersed');
+    // The reader opens with its menus hidden; a tap in the middle shows them.
+    app.classList.toggle('immersed', reader);
     app.replaceChildren(...nodes.filter(Boolean));
     scrollTo(0, 0);
-    if (screen === 'read' && episode) {
-      const hit = app.querySelector('article mark');
-      if (hit) hit.scrollIntoView({ block: 'center', behavior: 'instant' });
-      else scrollTo(0, load('pos:' + episode.id, 0) * (document.documentElement.scrollHeight - innerHeight));
-      lastY = scrollY;
-      reading = episode.id;
-    }
+    if (reader) { pager.start(openAt); openAt = null; }
   };
   const moved = shownHash !== location.hash;
+  if (screen === 'sync') setTimeout(showSyncText);
   shownHash = location.hash;
   if (moved && !document.hidden && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const transition = document.startViewTransition(paint);
@@ -735,7 +883,6 @@ async function render() {
 
 // The old screen is still in the DOM when this fires, so the position is still accurate.
 addEventListener('hashchange', () => {
-  savePosition();
   document.querySelectorAll('dialog').forEach(d => d.close(''));
   render();
 });
@@ -747,8 +894,8 @@ txtInput.onchange = async () => {
   txtInput.value = '';
   if (!files.length) return;
   try {
-    const work = await getWork(txtInput.dataset.work);
-    let count = 0;
+    const workId = txtInput.dataset.work;
+    const added = [];
     for (const file of files) {
       const text = decodeText(await file.arrayBuffer());
       if (!text.trim()) continue;
@@ -757,12 +904,14 @@ txtInput.onchange = async () => {
       if (!(parts.length > 1 && await ask(`${file.name}: ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' }))) {
         parts = [{ title: name, text: text.replace(/\r\n?/g, '\n').trimEnd() }];
       }
-      work.episodes.push(...parts.map(p => ({ id: newId(), added: Date.now(), ...p })));
-      count += parts.length;
+      added.push(...parts.map(p => ({ id: newId(), added: Date.now(), ...p })));
     }
-    await saveWork(work);
+    await locked(async () => {
+      const work = await getWork(workId);
+      await saveWork({ ...work, episodes: [...work.episodes, ...added] });
+    });
     await render();
-    toast(`${count}개 회차를 추가했습니다.`);
+    toast(`${added.length}개 회차를 추가했습니다.`);
   } catch (error) {
     alert('파일을 추가하지 못했습니다: ' + error.message);
   }
@@ -788,14 +937,180 @@ backupInput.onchange = async () => {
   try {
     const data = JSON.parse(await file.text());
     if (!isBackup(data)) throw new Error('not a backup');
-    const { changed, added } = mergeWorks(await allWorks(), data.works);
-    for (const work of changed) await saveWork(work);
+    const { changed, added } = await locked(async () => {
+      const result = mergeWorks(await allWorks(), data.works);
+      for (const work of result.changed) await saveWork(work);
+      return result;
+    });
     await render();
     toast(changed.length ? `${added}개 회차를 복원했습니다.` : '새로 복원할 내용이 없습니다.');
   } catch {
     alert('이 앱의 백업 파일이 아니거나 파일이 손상되었습니다.');
   }
 };
+
+// ---------- GitHub sync ----------
+
+// What the phone and the repository agreed on last time lives in its own database.
+const syncDb = () => new Promise((resolve, reject) => {
+  const req = indexedDB.open('my-library-sync', 1);
+  req.onupgradeneeded = () => req.result.createObjectStore('state');
+  req.onsuccess = () => resolve(req.result);
+  req.onerror = () => reject(req.error);
+});
+async function syncState(mode, action) {
+  const db = await syncDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('state', mode);
+    const req = action(tx.objectStore('state'));
+    tx.oncomplete = () => { db.close(); resolve(req.result); };
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const keyed = works => Object.fromEntries(works.map(w => [w.id, w]));
+const localLibrary = {
+  read: async () => keyed(await allWorks()),
+  apply: change => locked(async () => {
+    const current = keyed(await allWorks());
+    const next = change(current);
+    // One transaction: either the whole result is stored or nothing changes.
+    await run('readwrite', s => {
+      for (const id of new Set([...Object.keys(current), ...Object.keys(next)])) {
+        if (Sync.same(current[id], next[id])) continue;
+        if (next[id]) s.put(next[id]); else s.delete(id);
+      }
+      return s.count();
+    });
+  }),
+};
+
+const SYNC_PROBLEMS = {
+  offline: '인터넷에 연결되면 올립니다.',
+  token: '접속 키가 맞지 않거나 만료됐어요. 키를 다시 입력해 주세요.',
+  permission: '접속 키에 이 저장소의 읽기와 쓰기 권한이 없어요.',
+  missing: '저장소를 찾을 수 없어요. 저장소 이름과 키에서 고른 저장소를 확인해 주세요.',
+  public: '저장소가 공개 상태라 올리지 않았어요. 비공개 저장소를 사용해 주세요.',
+  broken: '저장소의 작품 파일이 손상되어 동기화를 멈췄어요. 휴대전화의 글은 그대로입니다.',
+  limit: 'GitHub 요청 한도를 넘었어요. 잠시 뒤 다시 시도합니다.',
+  emptyRepo: '저장소가 비어 있어요. 저장소에 README 파일을 먼저 만들어 주세요.',
+};
+
+const syncConfig = () => load('sync', null);
+const syncNote = () => syncConfig() ? '\n동기화한 다른 기기에서도 삭제됩니다.' : '';
+
+async function syncText() {
+  if (!syncConfig()) return 'GitHub 동기화를 연결하지 않았어요.';
+  const status = load('syncStatus', {});
+  const when = status.at ? `마지막 동기화: ${new Date(status.at).toLocaleString('ko')}` : '아직 동기화하지 못했어요.';
+  if (syncing) return '동기화하는 중이에요.';
+  const state = await syncState('readonly', s => s.get('last'));
+  const waiting = !Sync.same(keyed(await allWorks()), state?.works ?? {});
+  const problem = status.error ? SYNC_PROBLEMS[status.error] ?? '동기화하지 못했어요. 잠시 뒤 다시 시도합니다.' : '';
+  return [problem, waiting ? '아직 올리지 않은 변경이 있어요.' : '', when].filter(Boolean).join(' ');
+}
+async function showSyncText() {
+  const text = await syncText();
+  for (const el of document.querySelectorAll('.sync-status')) el.textContent = text;
+}
+
+let syncing = null;
+let syncAgain = false;
+let syncTimer;
+
+function libraryChanged() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, 3000);
+}
+
+function syncNow() {
+  if (!unlocked || !syncConfig()) return Promise.resolve();
+  if (syncing) { syncAgain = true; return syncing; }
+  syncing = (async () => {
+    // Wait one tick so that `syncing` is assigned before anything can reach `finally`.
+    await null;
+    try {
+      do {
+        syncAgain = false;
+        const config = syncConfig();
+        if (!config) return;
+        if (!navigator.onLine) throw new Sync.SyncError('offline');
+        const result = await Sync.syncOnce({
+          api: Sync.githubApi(config.token),
+          repo: config.repo,
+          local: localLibrary,
+          state: {
+            load: () => syncState('readonly', s => s.get('last')),
+            save: value => syncState('readwrite', s => s.put(value, 'last')),
+          },
+        });
+        store('syncStatus', { at: Date.now() });
+        // Do not redraw under someone who is reading, typing or answering a question.
+        const screen = location.hash.split('/')[1] ?? '';
+        if (result.downloaded && ['', 'work'].includes(screen) && !document.querySelector('dialog')) await render();
+      } while (syncAgain);
+    } catch (error) {
+      store('syncStatus', { ...load('syncStatus', {}), error: error.code ?? 'device' });
+    } finally {
+      syncing = null;
+      showSyncText();
+    }
+  })();
+  showSyncText();
+  return syncing;
+}
+
+addEventListener('online', syncNow);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
+
+function syncScreen() {
+  const config = syncConfig();
+  const repo = h('input', { type: 'text', id: 'repo', value: config?.repo ?? '', placeholder: 'GitHub아이디/저장소이름', autocapitalize: 'off', spellcheck: false });
+  const token = h('input', { type: 'password', id: 'token', autocomplete: 'off', placeholder: config ? '저장되어 있어요. 바꿀 때만 입력' : 'github_pat_로 시작하는 키' });
+
+  const form = h('form', {},
+    h('p', { className: 'hint', textContent: '글은 먼저 이 휴대전화에 저장되고, 앱이 열려 있고 인터넷에 연결되면 비공개 저장소에 올라갑니다. 읽던 위치와 글자 설정은 기기마다 따로예요.' }),
+    h('p', { className: 'sync-status summary', role: 'status' }),
+    h('label', { htmlFor: 'repo', textContent: '비공개 저장소' }), repo,
+    h('label', { htmlFor: 'token', textContent: '접속 키' }), token,
+    h('details', {}, h('summary', { textContent: '접속 키 만드는 방법' }),
+      h('ol', { className: 'hint' }, ...[
+        'GitHub에서 Settings, Developer settings, Personal access tokens, Fine-grained tokens로 이동해 새 키를 만듭니다.',
+        'Repository access는 Only select repositories를 고르고 원고 저장소 하나만 선택합니다.',
+        'Repository permissions의 Contents를 Read and write로 바꿉니다. 다른 권한은 추가하지 않습니다.',
+        '만료일을 정하고, 만들어진 키를 복사해 위 칸에 붙여넣습니다. 휴대전화마다 한 번씩 입력합니다.',
+        '키는 비밀번호처럼 다루세요. 휴대전화를 잃어버리면 GitHub에서 그 키를 삭제합니다.',
+      ].map(step => h('li', { textContent: step })))),
+    config ? h('div', { className: 'row' },
+      button('지금 동기화', () => syncNow()),
+      button('이 휴대전화 연결 해제', async () => {
+        if (!await ask('연결을 해제할까요? 휴대전화와 저장소의 글은 그대로 남고, 이 휴대전화에서 접속 키만 지웁니다.', { ok: '해제', danger: true })) return;
+        drop('sync');
+        drop('syncStatus');
+        await syncing;
+        await syncState('readwrite', s => s.clear());
+        await render();
+      }, 'plain')) : null,
+    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장하고 동기화' }))));
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    // Accept a pasted address as well as "owner/name".
+    const name = repo.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, '');
+    const key = token.value.trim() || config?.token;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(name)) return toast('저장소를 "아이디/이름" 형식으로 입력하세요.');
+    if (!key) return toast('접속 키를 입력하세요.');
+    store('sync', { repo: name, token: key });
+    if (syncConfig()?.token !== key) return alert('이 브라우저에서는 설정을 저장할 수 없어요. 개인정보 보호 모드를 끄고 다시 시도해 주세요.');
+    store('syncStatus', {});
+    navigator.storage?.persist?.();
+    await syncNow();
+    await render();
+  };
+
+  return [header('GitHub 동기화', '#/'), form];
+}
 
 // ---------- lock ----------
 
@@ -823,6 +1138,7 @@ function lockScreen() {
       removeEventListener('keydown', onKey);
       screen.remove();
       render();
+      syncNow();
       return;
     }
     typed = '';
@@ -851,6 +1167,6 @@ function lockScreen() {
 
 addEventListener('unhandledrejection', event => alert('저장하거나 불러오지 못했습니다: ' + event.reason?.message));
 applySettings();
-if (unlocked) render();
+if (unlocked) render().then(syncNow);
 else lockScreen();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
