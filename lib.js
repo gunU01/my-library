@@ -33,6 +33,38 @@ function readAgo(then, now) {
   return days ? `${days}일 전 본` : '오늘 본';
 }
 
+const parseTags = text => (text ?? '').split(/[,#]/).map(t => t.trim()).filter(Boolean);
+// Spacing and letter case should not decide whether two keywords are the same.
+const tagKey = tag => tag.normalize('NFC').toLowerCase().replace(/\s+/g, '');
+
+// A work must carry every selected keyword. Typed words match the work's own
+// information, or the title and text of its episodes.
+function searchLibrary(works, query, tags, limit = 50) {
+  const needle = query.trim().normalize('NFC').toLowerCase();
+  const has = value => (value ?? '').normalize('NFC').toLowerCase().includes(needle);
+  const wanted = tags.map(tagKey);
+  const tagged = works.filter(w => {
+    const own = new Set(parseTags(w.keywords).map(tagKey));
+    return wanted.every(t => own.has(t));
+  });
+  if (!needle) return { works: tagged, episodes: [], more: false };
+
+  const found = tagged.filter(w => [w.title, w.intro, w.keywords, w.platform].some(has));
+  const episodes = [];
+  for (const work of tagged) {
+    for (const episode of work.episodes) {
+      const body = episode.text.normalize('NFC');
+      const at = body.toLowerCase().indexOf(needle);
+      if (at < 0 && !has(episode.title)) continue;
+      if (episodes.length === limit) return { works: found, episodes, more: true };
+      const from = Math.max(0, at - 20);
+      const snippet = at < 0 ? '' : (from ? '…' : '') + body.slice(from, at + needle.length + 40).replace(/\s+/g, ' ').trim();
+      episodes.push({ work, episode, snippet });
+    }
+  }
+  return { works: found, episodes, more: false };
+}
+
 // Korean Notepad files are often CP949 or UTF-16 instead of UTF-8.
 function decodeText(buffer) {
   const b = new Uint8Array(buffer);
@@ -75,4 +107,4 @@ function isBackup(data) {
     w.episodes.every(e => str(e?.id) && str(e.title) && str(e.text)));
 }
 
-if (typeof module !== 'undefined') module.exports = { splitEpisodes, decodeText, mergeWorks, isBackup, readAgo };
+if (typeof module !== 'undefined') module.exports = { splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
