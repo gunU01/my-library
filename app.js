@@ -239,13 +239,12 @@ function openMenu(works) {
   closeButton.ariaLabel = '메뉴 닫기';
   const create = link('', '#/new', 'button menuitem');
   create.append(icon('plus'), '새 작품');
-  const sync = link('', '#/sync', 'button menuitem');
-  sync.append(icon('sync'), 'GitHub 동기화');
+  const sync = syncConfig() ? button('', () => syncNow(), 'menuitem') : null;
+  sync?.append(icon('sync'), '지금 동기화');
   dialog.append(h('div', {},
     h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
     create,
-    sync,
-    h('p', { className: 'hint sync-status' }),
+    ...(sync ? [sync, h('p', { className: 'hint sync-status', role: 'status' })] : []),
     backupSection(works, close),
     h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
       h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
@@ -272,6 +271,7 @@ async function libraryScreen() {
   const find = link('', '#/search', 'button plain find');
   find.append(icon('search'));
   find.ariaLabel = '검색';
+  find.onclick = () => { if (KEYWORDS[genre]) keywordTab = genre; };
 
   const menu = button('', () => openMenu([...all]), 'plain iconbutton');
   menu.append(icon('menu'));
@@ -391,7 +391,7 @@ function workScreen(work) {
     work.episodes.length ? rows : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
   const infoView = h('div', { hidden: true },
     h('p', { className: 'summary', textContent: work.intro || '작품소개가 없습니다.' }),
-    h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; go('#/search'); }, 'chip'))),
+    h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; keywordTab = tabFor(t, work.genre) ?? keywordTab; go('#/search'); }, 'chip'))),
     h('div', { className: 'row' }, link('작품 정보 수정', '#/rename/' + work.id), button('작품 삭제', async () => {
       if (!await ask(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
       await locked(() => removeWork(work.id));
@@ -657,6 +657,12 @@ function readScreen(work, episode) {
 // The table used both to filter a search and to tag a work.
 // selected() lists chosen keywords, toggle() flips one, and counts (search only) says how many works use each.
 let keywordTab = 'BL';
+
+// The tab whose table holds this keyword. The work's own genre wins when both tables have it.
+function tabFor(tag, genre) {
+  const holds = name => KEYWORDS[name]?.some(([, words]) => words.split(' ').some(w => tagKey(w) === tagKey(tag)));
+  return holds(genre) ? genre : Object.keys(KEYWORDS).find(holds) ?? (KEYWORDS[genre] ? genre : null);
+}
 function keywordTable({ selected, toggle, counts, own }) {
   const table = h('div', { className: 'kw' });
   const draw = () => {
@@ -848,7 +854,6 @@ async function render() {
   if (screen === 'new') nodes = await workForm();
   else if (screen === 'share') nodes = await shareScreen();
   else if (screen === 'search') nodes = await searchScreen();
-  else if (screen === 'sync') nodes = syncScreen();
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
@@ -865,9 +870,14 @@ async function render() {
     app.replaceChildren(...nodes.filter(Boolean));
     scrollTo(0, 0);
     if (reader) { pager.start(openAt); openAt = null; }
+    if (screen === 'search') {
+      for (const word of app.querySelectorAll('.words [aria-pressed="true"]')) {
+        const row = word.parentElement;
+        row.scrollLeft += word.getBoundingClientRect().left - row.getBoundingClientRect().left - 8;
+      }
+    }
   };
   const moved = shownHash !== location.hash;
-  if (screen === 'sync') setTimeout(showSyncText);
   shownHash = location.hash;
   if (moved && !document.hidden && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     const transition = document.startViewTransition(paint);
@@ -987,20 +997,23 @@ const localLibrary = {
 
 const SYNC_PROBLEMS = {
   offline: '인터넷에 연결되면 올립니다.',
-  token: '접속 키가 맞지 않거나 만료됐어요. 키를 다시 입력해 주세요.',
+  token: '접속 키가 만료됐거나 삭제됐어요. 새 키로 설정을 다시 해야 해요.',
   permission: '접속 키에 이 저장소의 읽기와 쓰기 권한이 없어요.',
-  missing: '저장소를 찾을 수 없어요. 저장소 이름과 키에서 고른 저장소를 확인해 주세요.',
+  missing: '저장소에 접근할 수 없어요. 키를 만들 때 my-library-data 저장소를 골랐는지 확인해 주세요.',
   public: '저장소가 공개 상태라 올리지 않았어요. 비공개 저장소를 사용해 주세요.',
   broken: '저장소의 작품 파일이 손상되어 동기화를 멈췄어요. 휴대전화의 글은 그대로입니다.',
   limit: 'GitHub 요청 한도를 넘었어요. 잠시 뒤 다시 시도합니다.',
   emptyRepo: '저장소가 비어 있어요. 저장소에 README 파일을 먼저 만들어 주세요.',
 };
 
+// The private repository is fixed. Its access key ships with the app only in locked form
+// (sealed-key.js) and is opened on each device with the passphrase.
+const SYNC_REPO = 'gunU01/my-library-data';
 const syncConfig = () => load('sync', null);
 const syncNote = () => syncConfig() ? '\n동기화한 다른 기기에서도 삭제됩니다.' : '';
 
 async function syncText() {
-  if (!syncConfig()) return 'GitHub 동기화를 연결하지 않았어요.';
+  if (!syncConfig()) return '';
   const status = load('syncStatus', {});
   const when = status.at ? `마지막 동기화: ${new Date(status.at).toLocaleString('ko')}` : '아직 동기화하지 못했어요.';
   if (syncing) return '동기화하는 중이에요.';
@@ -1037,7 +1050,7 @@ function syncNow() {
         if (!navigator.onLine) throw new Sync.SyncError('offline');
         const result = await Sync.syncOnce({
           api: Sync.githubApi(config.token),
-          repo: config.repo,
+          repo: SYNC_REPO,
           local: localLibrary,
           state: {
             load: () => syncState('readonly', s => s.get('last')),
@@ -1064,61 +1077,56 @@ addEventListener('online', syncNow);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
 setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
 
-function syncScreen() {
-  const config = syncConfig();
-  const repo = h('input', { type: 'text', id: 'repo', value: config?.repo ?? '', placeholder: 'GitHub아이디/저장소이름', autocapitalize: 'off', spellcheck: false });
-  const token = h('input', { type: 'password', id: 'token', autocomplete: 'off', placeholder: config ? '저장되어 있어요. 바꿀 때만 입력' : 'github_pat_로 시작하는 키' });
+// ---------- lock ----------
 
-  const form = h('form', {},
-    h('p', { className: 'hint', textContent: '글은 먼저 이 휴대전화에 저장되고, 앱이 열려 있고 인터넷에 연결되면 비공개 저장소에 올라갑니다. 읽던 위치와 글자 설정은 기기마다 따로예요.' }),
-    h('p', { className: 'sync-status summary', role: 'status' }),
-    h('label', { htmlFor: 'repo', textContent: '비공개 저장소' }), repo,
-    h('label', { htmlFor: 'token', textContent: '접속 키' }), token,
-    h('details', {}, h('summary', { textContent: '접속 키 만드는 방법' }),
-      h('ol', { className: 'hint' }, ...[
-        'GitHub에서 Settings, Developer settings, Personal access tokens, Fine-grained tokens로 이동해 새 키를 만듭니다.',
-        'Repository access는 Only select repositories를 고르고 원고 저장소 하나만 선택합니다.',
-        'Repository permissions의 Contents를 Read and write로 바꿉니다. 다른 권한은 추가하지 않습니다.',
-        '만료일을 정하고, 만들어진 키를 복사해 위 칸에 붙여넣습니다. 휴대전화마다 한 번씩 입력합니다.',
-        '키는 비밀번호처럼 다루세요. 휴대전화를 잃어버리면 GitHub에서 그 키를 삭제합니다.',
-      ].map(step => h('li', { textContent: step })))),
-    config ? h('div', { className: 'row' },
-      button('지금 동기화', () => syncNow()),
-      button('이 휴대전화 연결 해제', async () => {
-        if (!await ask('연결을 해제할까요? 휴대전화와 저장소의 글은 그대로 남고, 이 휴대전화에서 접속 키만 지웁니다.', { ok: '해제', danger: true })) return;
-        drop('sync');
-        drop('syncStatus');
-        await syncing;
-        await syncState('readwrite', s => s.clear());
-        await render();
-      }, 'plain')) : null,
-    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장하고 동기화' }))));
+// Asked once per device. With a sealed key the passphrase also connects sync. Without one,
+// the 4-digit code is only a light barrier: it is visible in the public source.
+const PIN = '9999';
+// A new sealed key (for example after the old one expired) asks again once.
+const LOCK_ID = SEALED_KEY ? SEALED_KEY.iv : PIN;
+let unlocked = load('unlocked', null) === LOCK_ID && (!SEALED_KEY || load('sync', null) !== null);
+
+function enterApp() {
+  unlocked = true;
+  store('unlocked', LOCK_ID);
+  render().then(syncNow);
+}
+
+function passphraseScreen() {
+  const message = h('p', { role: 'status', textContent: '암호 문장을 입력해 주세요. 이 기기에서는 처음 한 번만 물어봐요.' });
+  const input = h('input', { type: 'password', id: 'phrase', ariaLabel: '암호 문장', autocomplete: 'current-password', autocapitalize: 'off', spellcheck: false });
+  const reveal = h('input', { type: 'checkbox', onchange: () => { input.type = reveal.checked ? 'text' : 'password'; } });
+  const submit = h('button', { className: 'primary', textContent: '들어가기' });
+  const form = h('form', {}, input, h('label', {}, reveal, '입력한 글자 보기'), submit);
+  const screen = h('div', { className: 'lock' }, h('h1', { textContent: '내 서재' }), message, form);
 
   form.onsubmit = async event => {
     event.preventDefault();
-    // Accept a pasted address as well as "owner/name".
-    const name = repo.value.trim().replace(/^https:\/\/github\.com\//, '').replace(/(\.git)?\/?$/, '');
-    const key = token.value.trim() || config?.token;
-    if (!/^[\w.-]+\/[\w.-]+$/.test(name)) return toast('저장소를 "아이디/이름" 형식으로 입력하세요.');
-    if (!key) return toast('접속 키를 입력하세요.');
-    store('sync', { repo: name, token: key });
-    if (syncConfig()?.token !== key) return alert('이 브라우저에서는 설정을 저장할 수 없어요. 개인정보 보호 모드를 끄고 다시 시도해 주세요.');
+    if (!input.value.trim() || submit.disabled) return;
+    submit.disabled = true;
+    message.textContent = '확인하는 중이에요.';
+    const key = await Seal.open(SEALED_KEY, input.value);
+    submit.disabled = false;
+    if (!key) {
+      message.textContent = '암호 문장이 맞지 않아요. 다시 입력해 주세요.';
+      form.classList.remove('wrong');
+      void form.offsetWidth; // restart the shake
+      form.classList.add('wrong');
+      input.select();
+      return;
+    }
+    store('sync', { token: key });
     store('syncStatus', {});
+    if (load('sync', null)?.token !== key) {
+      message.textContent = '이 브라우저에서는 저장할 수 없어요. 개인정보 보호 모드를 끄고 다시 열어 주세요.';
+      return;
+    }
     navigator.storage?.persist?.();
-    await syncNow();
-    await render();
+    screen.remove();
+    enterApp();
   };
-
-  return [header('GitHub 동기화', '#/'), form];
+  document.body.append(screen);
 }
-
-// ---------- lock ----------
-
-// Only a light barrier against someone picking up the phone. The code is visible in the
-// public source and the works are not encrypted.
-const PIN = '9999';
-// Once entered correctly it is not asked again on this device, until the PIN changes.
-let unlocked = load('unlocked', null) === PIN;
 
 function lockScreen() {
   let typed = '';
@@ -1133,12 +1141,9 @@ function lockScreen() {
     fill();
     if (typed.length < PIN.length) return;
     if (typed === PIN) {
-      unlocked = true;
-      store('unlocked', PIN);
       removeEventListener('keydown', onKey);
       screen.remove();
-      render();
-      syncNow();
+      enterApp();
       return;
     }
     typed = '';
@@ -1168,5 +1173,6 @@ function lockScreen() {
 addEventListener('unhandledrejection', event => alert('저장하거나 불러오지 못했습니다: ' + event.reason?.message));
 applySettings();
 if (unlocked) render().then(syncNow);
+else if (SEALED_KEY) passphraseScreen();
 else lockScreen();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
