@@ -263,8 +263,9 @@ async function libraryScreen() {
     works.length
       ? h('section', {}, h('h2', {}, genre ? genre + ' ' : '내 작품 ', h('em', { textContent: works.length })), h('ul', {}, ...works.map(workRow)))
       : h('div', { className: 'empty' },
-        h('p', { textContent: genre ? `${genre} 작품이 아직 없습니다. 작품 수정에서 장르를 고를 수 있습니다.` : '아직 작품이 없습니다. 백업 파일은 오른쪽 위 메뉴에서 복원합니다.' }),
-        link(genre ? `${genre} 작품 만들기` : '첫 작품 만들기', '#/new', 'button primary')),
+        h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
+        h('p', {}, h('strong', { textContent: genre ? `아직 ${genre} 작품이 없어요` : '아직 작품이 없어요' }),
+          h('span', { textContent: '새 작품은 오른쪽 위 메뉴에서 추가해 주세요.' }))),
   ];
 }
 
@@ -278,7 +279,7 @@ async function shrinkImage(file) {
 }
 
 async function workForm(work) {
-  const title = h('input', { type: 'text', id: 'title', value: work?.title ?? '', required: true });
+  const title = h('input', { type: 'text', id: 'title', value: work?.title ?? '' });
   const intro = h('textarea', { id: 'intro', className: 'intro', value: work?.intro ?? '', placeholder: '줄거리를 적어주세요.' });
   const keywords = h('input', { type: 'text', id: 'keywords', value: work?.keywords ?? '', placeholder: '쉼표나 #으로 구분 (예: 판타지, 회귀)' });
   // A new work starts in the genre tab the reader came from.
@@ -295,12 +296,6 @@ async function workForm(work) {
   markGenre();
   if (KEYWORDS[genre]) keywordTab = genre;
   const author = h('input', { type: 'text', id: 'author', value: work?.author ?? '', placeholder: '이 작품에 쓴 필명' });
-  // Pen names already in use can be picked with one tap.
-  const penNames = [...new Set((await allWorks()).map(w => w.author).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
-  const penButtons = penNames.map(name => button(name, () => { author.value = name; markPen(); }, 'word pen'));
-  const markPen = () => penButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === author.value.trim()));
-  author.oninput = markPen;
-  markPen();
   const addedTags = () => parseTags(keywords.value);
   const picker2 = keywordTable({
     selected: addedTags,
@@ -328,7 +323,6 @@ async function workForm(work) {
       picker),
     h('label', { htmlFor: 'title', textContent: '작품명' }), title,
     h('label', { htmlFor: 'author', textContent: '작가명 (필명)' }), author,
-    penButtons.length ? h('div', { className: 'pens' }, ...penButtons) : null,
     h('label', { textContent: '장르' }), h('div', { className: 'genrepick' }, ...genreButtons),
     h('label', { htmlFor: 'intro', textContent: '작품소개 (줄거리)' }), intro,
     h('label', { htmlFor: 'keywords', textContent: '키워드' }), keywords,
@@ -693,6 +687,7 @@ addEventListener('pagehide', savePosition);
 document.addEventListener('visibilitychange', savePosition);
 
 async function render() {
+  if (!unlocked) return;
   const seq = ++renderSeq;
   clearTimeout(scrollTimer);
   reading = null;
@@ -802,9 +797,60 @@ backupInput.onchange = async () => {
   }
 };
 
+// ---------- lock ----------
+
+// Only a light barrier against someone picking up the phone. The code is visible in the
+// public source and the works are not encrypted.
+const PIN = '9999';
+// Once entered correctly it is not asked again on this device, until the PIN changes.
+let unlocked = load('unlocked', null) === PIN;
+
+function lockScreen() {
+  let typed = '';
+  const dots = h('div', { className: 'dots' }, ...Array.from(PIN, () => h('i', {})));
+  const message = h('p', { role: 'status', textContent: '비밀번호 4자리를 입력해 주세요.' });
+  const fill = () => [...dots.children].forEach((dot, i) => dot.classList.toggle('on', i < typed.length));
+
+  function press(key) {
+    if (key === '⌫') typed = typed.slice(0, -1);
+    else if (typed.length < PIN.length) typed += key;
+    dots.classList.remove('wrong');
+    fill();
+    if (typed.length < PIN.length) return;
+    if (typed === PIN) {
+      unlocked = true;
+      store('unlocked', PIN);
+      removeEventListener('keydown', onKey);
+      screen.remove();
+      render();
+      return;
+    }
+    typed = '';
+    fill();
+    void dots.offsetWidth; // restart the shake
+    dots.classList.add('wrong');
+    message.textContent = '비밀번호가 맞지 않아요. 다시 입력해 주세요.';
+  }
+  function onKey(event) {
+    if (/^\d$/.test(event.key)) press(event.key);
+    else if (event.key === 'Backspace') press('⌫');
+  }
+
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map(key => {
+    if (!key) return h('span', {});
+    const b = button(key, () => press(key), 'key');
+    if (key === '⌫') b.ariaLabel = '지우기';
+    return b;
+  });
+  const screen = h('div', { className: 'lock' }, h('h1', { textContent: '내 서재' }), message, dots, h('div', { className: 'keypad' }, ...keys));
+  addEventListener('keydown', onKey);
+  document.body.append(screen);
+}
+
 // ---------- start ----------
 
 addEventListener('unhandledrejection', event => alert('저장하거나 불러오지 못했습니다: ' + event.reason?.message));
 applySettings();
-render();
+if (unlocked) render();
+else lockScreen();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
