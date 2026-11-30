@@ -59,8 +59,9 @@ function toast(message) {
 // Small line icons drawn for this app.
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
+  menu: 'M4 7h16M4 12h16M4 17h16',
+  close: 'M6 6l12 12M18 6L6 18',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
-  play: 'M9 6.5l9 5.5-9 5.5z',
   save: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
   restore: 'M12 15V4M7.500 8.500L12 4l4.500 4.500M5 19.500h14',
 };
@@ -175,41 +176,64 @@ function resumePoint(work) {
   return { last, target: last ?? work.episodes[0] };
 }
 
-// How far into the whole work the reader is, from 0 to 1.
-function progress(work) {
-  const { last } = resumePoint(work);
-  return last ? (work.episodes.indexOf(last) + load('pos:' + last.id, 0)) / work.episodes.length : 0;
-}
-function meter(value) {
-  const bar = h('i', {});
-  bar.style.width = Math.round(value * 100) + '%';
-  return h('span', { className: 'meter', role: 'img', ariaLabel: `${Math.round(value * 100)}% 읽음` }, bar);
+// One row per work: cover, what it is, and where to continue.
+function workRow(w) {
+  const { last, target } = resumePoint(w);
+  const readAt = load('readAt:' + w.id, 0);
+  return h('li', { className: 'work' },
+    h('a', { className: 'info', href: '#/work/' + w.id },
+      coverImage(w),
+      h('span', { className: 'about' },
+        h('strong', { textContent: w.title }),
+        h('small', { textContent: w.author || w.platform || w.genre || '' }),
+        h('small', { textContent: readAt ? readAgo(readAt, Date.now()) : '읽기 전' }))),
+    target ? h('a', { className: 'resume', href: `#/read/${w.id}/${target.id}` },
+      h('b', { textContent: last ? '이어보기 ›' : '첫화보기 ›' }),
+      h('small', { textContent: target.title })) : null);
 }
 
 const backupMark = works => JSON.stringify(works).length;
 
-function backupSection(works) {
+function backupSection(works, closeMenu) {
   const done = load('backup', null);
-  const episodes = works.reduce((sum, w) => sum + w.episodes.length, 0);
-  const stale = works.length > 0 && done?.mark !== backupMark([...works].sort((x, y) => x.id.localeCompare(y.id)));
+  const current = backupMark([...works].sort((x, y) => x.id.localeCompare(y.id)));
   const state = !works.length ? '백업할 작품이 아직 없습니다.'
     : !done ? '아직 백업한 적이 없습니다.'
-    : stale ? '마지막 백업 뒤에 바뀐 내용이 있습니다.'
-    : '마지막 백업 이후 바뀐 내용이 없습니다.';
-  const action = (name, title, detail, onclick) => {
-    const b = button('', onclick, 'action');
-    b.append(icon(name), h('span', {}, h('b', { textContent: title }), h('small', { textContent: detail })));
+    : `마지막 백업은 ${new Date(done.at).toLocaleDateString('ko')}입니다.${done.mark === current ? '' : ' 그 뒤에 바뀐 글이 있습니다.'}`;
+  const action = (name, title, onclick) => {
+    const b = button('', onclick, 'menuitem');
+    b.append(icon(name), title);
     return b;
   };
-  const exportButton = action('save', '백업 내보내기', '파일 하나로 저장', exportBackup);
+  const exportButton = action('save', '백업 내보내기', () => { closeMenu(); exportBackup(); });
   exportButton.disabled = !works.length;
 
-  return h('section', { className: stale ? 'backup stale' : 'backup' },
-    h('h2', { textContent: '백업' }),
-    h('p', { className: 'state', textContent: state }),
-    h('p', { className: 'hint', textContent: [`작품 ${works.length}개, 회차 ${episodes}개`, done && `마지막 내보내기 ${new Date(done.at).toLocaleDateString('ko')}`].filter(Boolean).join(' / ') }),
-    h('div', { className: 'actions' }, exportButton,
-      action('restore', '백업 복원', '지금 있는 글은 그대로', () => backupInput.click())));
+  return h('section', { className: 'backup' },
+    exportButton,
+    action('restore', '백업 복원', () => { closeMenu(); backupInput.click(); }),
+    h('p', { className: 'hint', textContent: `${state} 복원해도 지금 있는 글은 덮어쓰지 않습니다.` }));
+}
+
+// The side menu holds what is not needed while browsing: new work, backup, help.
+function openMenu(works) {
+  const dialog = h('dialog', { className: 'drawer' });
+  const close = () => dialog.close();
+  const closeButton = button('', close, 'plain iconbutton');
+  closeButton.append(icon('close'));
+  closeButton.ariaLabel = '메뉴 닫기';
+  const create = link('', '#/new', 'button menuitem');
+  create.append(icon('plus'), '새 작품');
+  dialog.append(h('div', {},
+    h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
+    create,
+    backupSection(works, close),
+    h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
+      h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
+      h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' }))));
+  dialog.onclick = event => { if (event.target === dialog) close(); };
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 async function libraryScreen() {
@@ -224,55 +248,23 @@ async function libraryScreen() {
     return tab;
   }));
   const shared = await sharedItems();
-  const recent = works.find(w => readAt(w) && resumePoint(w).last);
-
-  const hero = w => {
-    const { last } = resumePoint(w);
-    return h('a', { className: 'continue', href: `#/read/${w.id}/${last.id}` },
-      coverImage(w),
-      h('span', { className: 'about' },
-        h('small', { textContent: readAgo(readAt(w), Date.now()) }),
-        h('strong', { textContent: w.title }),
-        h('span', { className: 'where', textContent: last.title }),
-        meter(progress(w)),
-        h('span', { className: 'go' }, icon('play'), '이어보기')));
-  };
-
-  const row = w => {
-    const { last, target } = resumePoint(w);
-    const play = target ? h('a', { className: 'round', href: `#/read/${w.id}/${target.id}`, ariaLabel: `${w.title} ${last ? '이어보기' : '첫화보기'}` }, icon('play')) : null;
-    return h('li', { className: 'work' },
-      h('a', { className: 'info', href: '#/work/' + w.id },
-        coverImage(w),
-        h('span', { className: 'about' },
-          h('strong', { textContent: w.title }),
-          h('small', { textContent: [genre ? '' : w.genre, w.platform, `${w.episodes.length}화`].filter(Boolean).join(', ') }),
-          h('small', { textContent: last ? `${last.title}까지 읽음` : '읽기 전' }),
-          progress(w) ? meter(progress(w)) : null)),
-      play);
-  };
-
-  const add = link('', '#/new', 'button add');
-  add.append(icon('plus'), '새 작품');
-
   const find = link('', '#/search', 'button plain find');
   find.append(icon('search'));
   find.ariaLabel = '검색';
 
+  const menu = button('', () => openMenu([...all]), 'plain iconbutton');
+  menu.append(icon('menu'));
+  menu.ariaLabel = '메뉴';
+
   return [
-    header('보관함', null, find, add),
+    header('보관함', null, find, menu),
     all.length ? genreTabs : null,
     shared.length ? h('div', { className: 'row' }, link(`공유받은 글 ${shared.length}개`, '#/share', 'button primary grow')) : null,
-    recent ? hero(recent) : null,
     works.length
-      ? h('section', {}, h('h2', {}, genre ? genre + ' ' : '내 작품 ', h('em', { textContent: works.length })), h('ul', {}, ...works.map(row)))
+      ? h('section', {}, h('h2', {}, genre ? genre + ' ' : '내 작품 ', h('em', { textContent: works.length })), h('ul', {}, ...works.map(workRow)))
       : h('div', { className: 'empty' },
-        h('p', { textContent: genre ? `${genre} 작품이 아직 없습니다. 작품 수정에서 장르를 고를 수 있습니다.` : '아직 작품이 없습니다.' }),
+        h('p', { textContent: genre ? `${genre} 작품이 아직 없습니다. 작품 수정에서 장르를 고를 수 있습니다.` : '아직 작품이 없습니다. 백업 파일은 오른쪽 위 메뉴에서 복원합니다.' }),
         link(genre ? `${genre} 작품 만들기` : '첫 작품 만들기', '#/new', 'button primary')),
-    backupSection([...all]),
-    h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
-      h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
-      h('p', { className: 'hint', textContent: '글은 이 휴대전화에만 저장됩니다. 앱이나 브라우저 데이터를 지우면 함께 사라지니, 글을 추가한 뒤에는 백업 파일을 내보내 다른 곳에도 보관하세요.' })),
   ];
 }
 
@@ -285,7 +277,7 @@ async function shrinkImage(file) {
   return canvas.toDataURL('image/jpeg', 0.82);
 }
 
-function workForm(work) {
+async function workForm(work) {
   const title = h('input', { type: 'text', id: 'title', value: work?.title ?? '', required: true });
   const intro = h('textarea', { id: 'intro', className: 'intro', value: work?.intro ?? '', placeholder: '줄거리를 적어주세요.' });
   const keywords = h('input', { type: 'text', id: 'keywords', value: work?.keywords ?? '', placeholder: '쉼표나 #으로 구분 (예: 판타지, 회귀)' });
@@ -302,6 +294,13 @@ function workForm(work) {
   const markGenre = () => genreButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === genre));
   markGenre();
   if (KEYWORDS[genre]) keywordTab = genre;
+  const author = h('input', { type: 'text', id: 'author', value: work?.author ?? '', placeholder: '이 작품에 쓴 필명' });
+  // Pen names already in use can be picked with one tap.
+  const penNames = [...new Set((await allWorks()).map(w => w.author).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'));
+  const penButtons = penNames.map(name => button(name, () => { author.value = name; markPen(); }, 'word pen'));
+  const markPen = () => penButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === author.value.trim()));
+  author.oninput = markPen;
+  markPen();
   const addedTags = () => parseTags(keywords.value);
   const picker2 = keywordTable({
     selected: addedTags,
@@ -321,23 +320,25 @@ function workForm(work) {
     try { cover = await shrinkImage(picker.files[0]); showCover(); } catch { alert('이미지를 읽을 수 없습니다.'); }
   } });
   showCover();
-  const form = h('form', {},
+  const form = h('form', {}, ...[
     h('label', { textContent: '표지 (선택)' }),
     h('div', { className: 'coverpick' }, preview,
       button('표지 고르기', () => picker.click()),
       button('표지 빼기', () => { cover = ''; picker.value = ''; showCover(); }, 'plain'),
       picker),
     h('label', { htmlFor: 'title', textContent: '작품명' }), title,
+    h('label', { htmlFor: 'author', textContent: '작가명 (필명)' }), author,
+    penButtons.length ? h('div', { className: 'pens' }, ...penButtons) : null,
     h('label', { textContent: '장르' }), h('div', { className: 'genrepick' }, ...genreButtons),
     h('label', { htmlFor: 'intro', textContent: '작품소개 (줄거리)' }), intro,
     h('label', { htmlFor: 'keywords', textContent: '키워드' }), keywords,
     h('details', {}, h('summary', { textContent: '키워드 골라 넣기' }), picker2),
     h('label', { htmlFor: 'platform', textContent: '연재처 (선택)' }), platform,
-    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' }))));
+    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' })))].filter(Boolean));
   form.onsubmit = async event => {
     event.preventDefault();
     if (!title.value.trim()) return toast('제목을 입력하세요.');
-    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, genre };
+    const saved = { id: newId(), episodes: [], ...work, title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, genre, author: author.value.trim() };
     await saveWork(saved);
     navigator.storage?.persist?.();
     location.replace('#/work/' + saved.id);
@@ -393,7 +394,7 @@ function workScreen(work) {
       coverImage(work),
       h('div', {},
         h('h2', { textContent: work.title }),
-        h('small', { textContent: [work.genre, work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
+        h('small', { textContent: [work.author, work.genre, work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
     h('div', { className: 'tabs' }, ...tabs),
     episodesView,
     infoView,
@@ -549,7 +550,7 @@ async function searchScreen() {
 
   const results = h('div', { ariaLive: 'polite' });
   const picked = h('div', { className: 'picked' });
-  const input = h('input', { type: 'search', value: search.query, placeholder: '제목, 소개, 본문 검색', ariaLabel: '검색어', enterKeyHint: 'search' });
+  const input = h('input', { type: 'search', value: search.query, placeholder: '제목, 작가명, 본문 검색', ariaLabel: '검색어', enterKeyHint: 'search' });
 
   const toggle = word => {
     const i = search.tags.findIndex(t => tagKey(t) === tagKey(word));
@@ -581,11 +582,7 @@ async function searchScreen() {
         h('option', { value: 'title', textContent: '제목순' }));
       sort.value = search.sort;
       parts.push(h('div', { className: 'resulthead' }, h('h2', {}, '작품 ', h('em', { textContent: found.works.length })), sort),
-        h('ul', {}, ...found.works.map(w => h('li', { className: 'work' },
-          h('a', { className: 'info', href: '#/work/' + w.id }, coverImage(w),
-            h('span', { className: 'about' }, h('strong', { textContent: w.title }),
-              h('small', { textContent: [w.platform, `${w.episodes.length}화`].filter(Boolean).join(', ') }),
-              h('small', { className: 'hashes', textContent: parseTags(w.keywords).map(t => '#' + t).join(' ') })))))));
+        h('ul', {}, ...found.works.map(workRow)));
     }
     if (found.episodes.length) {
       parts.push(h('div', { className: 'resulthead' }, h('h2', {}, '회차 ', h('em', { textContent: found.episodes.length + (found.more ? '+' : '') }))),
@@ -704,10 +701,10 @@ async function render() {
   const episode = work?.episodes.find(e => e.id === episodeId);
 
   let nodes;
-  if (screen === 'new') nodes = workForm();
+  if (screen === 'new') nodes = await workForm();
   else if (screen === 'share') nodes = await shareScreen();
   else if (screen === 'search') nodes = await searchScreen();
-  else if (screen === 'rename' && work) nodes = workForm(work);
+  else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
   else if (screen === 'edit' && episode) nodes = episodeForm(work, episode);
@@ -729,8 +726,13 @@ async function render() {
   };
   const moved = shownHash !== location.hash;
   shownHash = location.hash;
-  if (moved && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    await document.startViewTransition(paint).updateCallbackDone;
+  if (moved && !document.hidden && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const transition = document.startViewTransition(paint);
+    // The browser may cancel the animation (for example when the app goes to the background).
+    // The screen is still painted, so that is not an error to report.
+    transition.ready.catch(() => {});
+    transition.finished.catch(() => {});
+    await transition.updateCallbackDone;
   } else {
     paint();
   }

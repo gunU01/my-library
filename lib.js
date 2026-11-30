@@ -49,7 +49,7 @@ function searchLibrary(works, query, tags, limit = 50) {
   });
   if (!needle) return { works: tagged, episodes: [], more: false };
 
-  const found = tagged.filter(w => [w.title, w.intro, w.keywords, w.platform].some(has));
+  const found = tagged.filter(w => [w.title, w.author, w.intro, w.keywords, w.platform].some(has));
   const episodes = [];
   for (const work of tagged) {
     for (const episode of work.episodes) {
