@@ -1,7 +1,7 @@
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = 'my-library-v3';
+const VERSION = 'my-library-v4';
 const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
-  'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2'];
+  'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2', 'fonts/NanumSquareNeoTTF-bRg.woff2'];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(VERSION)

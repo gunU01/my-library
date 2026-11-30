@@ -62,6 +62,7 @@ const FONTS = {
   pretendard: ['프리텐다드', '"App Pretendard"'],
   sandoll: ['산돌고딕 네오 (아이폰)', '"Apple SD Gothic Neo"'],
   nanum: ['나눔고딕', '"App Nanum Gothic"'],
+  neo: ['나눔스퀘어 네오', '"App NanumSquare Neo"'],
 };
 const settings = { size: 14, font: 'pretendard', ...load('settings', {}) };
 
