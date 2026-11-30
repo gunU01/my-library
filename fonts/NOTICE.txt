@@ -5,3 +5,8 @@ Pretendard-Regular.woff2
 nanum-gothic-*-400-normal.woff2
   Source: npm @fontsource/nanum-gothic@5.3.0
   License: SIL OFL 1.1, see LICENSE-NanumGothic.txt
+
+NanumSquareNeoTTF-bRg.woff2
+  Source: npm nanumsquareneo@0.0.5 (not verified as an official NAVER distribution)
+  License: OFL, see LICENSE-NanumSquareNeo.txt
+  Terms checked on https://www.sandollcloud.com/font/17678.html
