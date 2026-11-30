@@ -224,10 +224,41 @@ function backupSection(works, closeMenu) {
   const exportButton = action('save', '백업 내보내기', () => { closeMenu(); exportBackup(); });
   exportButton.disabled = !works.length;
 
+  const urlInput = h('input', { type: 'text', inputMode: 'url', placeholder: '작품 페이지 주소 (https://...)', autocapitalize: 'off', autocorrect: 'off', spellcheck: false });
+  const submitUrl = () => { const address = urlInput.value.trim(); if (address) importByUrl(address); };
+  urlInput.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submitUrl(); } };
+
   return h('section', { className: 'backup' },
     exportButton,
     action('restore', '백업 복원', () => { closeMenu(); backupInput.click(); }),
-    h('p', { className: 'hint', textContent: `${state} 복원해도 지금 있는 글은 덮어쓰지 않습니다.` }));
+    h('p', { className: 'hint', textContent: `${state} 복원할 때 내용이 다른 회차는 바꾸기 전에 물어봅니다.` }),
+    h('div', { className: 'row' }, urlInput, button('불러오기', submitUrl, 'grow')),
+    h('p', { className: 'hint', textContent: '일부 출처만 지원하며, 대부분은 아직 가져올 수 없습니다.' }));
+}
+
+// A hand-kept copy of the source decisions in importer/platforms/ (Node-only code this
+// browser page cannot load). Keep this in sync by hand when that registry changes.
+// TODO: this is a placeholder until a real backend exists. The browser cannot run the
+// importer's HTTP transport, robots.txt check or parsers, and fetching another site's
+// page directly from here would usually be blocked by that site's CORS policy anyway, so
+// for now every address either matches a known, still-restricted source below, or is
+// reported as unsupported. Nothing is ever fetched from this screen.
+const KNOWN_SOURCES = [
+  {
+    hosts: ['www.joara.com'],
+    matches: url => /^\/book\/[1-9]\d{0,11}\/?$/.test(url.pathname),
+    blocked: '조아라가 서면으로 승인한 인터페이스가 있거나, 조아라에서 받은 원고 파일이 있다면 그걸로 가져오세요.',
+  },
+];
+
+function importByUrl(address) {
+  let url;
+  try { url = new URL(address); } catch { return alert('올바른 주소(https://로 시작)를 입력하세요.'); }
+  if (url.protocol !== 'https:') return alert('https 주소만 입력할 수 있습니다.');
+  const source = KNOWN_SOURCES.find(s => s.hosts.includes(url.hostname));
+  if (!source) return alert('이 주소의 출처는 아직 지원하지 않습니다.');
+  if (!source.matches(url)) return alert('이 주소는 지원하는 출처의 작품 페이지 형식이 아닙니다.');
+  alert(source.blocked);
 }
 
 // The side menu holds what is not needed while browsing: new work, backup, help.
@@ -947,13 +978,27 @@ backupInput.onchange = async () => {
   try {
     const data = JSON.parse(await file.text());
     if (!isBackup(data)) throw new Error('not a backup');
-    const { changed, added } = await locked(async () => {
-      const result = mergeWorks(await allWorks(), data.works);
-      for (const work of result.changed) await saveWork(work);
-      return result;
+    // Ask about revised episodes first; the lock is never held while waiting for an answer.
+    const { revisions } = mergeWorks(await allWorks(), data.works);
+    let approved = [];
+    if (revisions.length) {
+      const names = revisions.slice(0, 5).map(r => `${r.workTitle} · ${r.before.title}`).join('\n');
+      const more = revisions.length > 5 ? `\n외 ${revisions.length - 5}개` : '';
+      if (await ask(`파일과 내용이 다른 회차가 ${revisions.length}개 있어요.\n\n${names}${more}\n\n바꾸면 지금 글은 사라집니다. 휴대전화에서 고친 글이 있다면 그대로 두세요.`,
+        { ok: '파일 내용으로 바꾸기', cancel: '지금 글 두기', danger: true })) approved = revisions;
+    }
+    const result = await locked(async () => {
+      const merged = mergeWorks(await allWorks(), data.works, approved);
+      for (const work of merged.changed) await saveWork(work);
+      return merged;
     });
     await render();
-    toast(changed.length ? `${added}개 회차를 복원했습니다.` : '새로 복원할 내용이 없습니다.');
+    const done = [
+      result.added && `${result.added}개 회차 추가`,
+      result.replaced && `${result.replaced}개 회차 내용 변경`,
+      result.reordered && '회차 순서 정리',
+    ].filter(Boolean);
+    toast(done.length ? `복원했습니다: ${done.join(', ')}` : result.changed.length ? '복원했습니다.' : '새로 복원할 내용이 없습니다.');
   } catch {
     alert('이 앱의 백업 파일이 아니거나 파일이 손상되었습니다.');
   }
