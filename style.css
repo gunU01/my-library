@@ -164,9 +164,6 @@ dialog.drawer > div { min-height: 100%; padding: calc(12px + env(safe-area-inset
 .lock form { display: flex; flex-direction: column; gap: 12px; width: min(100%, 320px); }
 .lock form.wrong { animation: shake .3s ease; }
 .lock form input[type="text"] { text-align: center; }
-.lock form input.masked { -webkit-text-security: disc; }
-.lock label { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; margin: 0; color: var(--sub); font-size: 12px; }
-.lock label input { accent-color: var(--accent); }
 .lock form button { min-height: 50px; border-radius: 12px; font-weight: 700; }
 .lock p { margin: 12px 0 24px; color: var(--sub); font-size: 13px; text-align: center; }
 .dots { display: flex; gap: 18px; margin-bottom: 36px; }
