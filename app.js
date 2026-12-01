@@ -229,7 +229,11 @@ function backupSection(works, closeMenu) {
   const submitUrl = () => { const address = urlInput.value.trim(); if (address) importByUrl(address, closeMenu, mode.value); };
   urlInput.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submitUrl(); } };
 
+  const collect = link('', '#/collect', 'button menuitem');
+  collect.append(icon('list'), '대량 수집 (PC)');
+
   return h('section', { className: 'backup' },
+    collect,
     exportButton,
     action('restore', '백업 복원', () => { closeMenu(); backupInput.click(); }),
     h('p', { className: 'hint', textContent: `${state} 복원할 때 내용이 다른 회차는 바꾸기 전에 물어봅니다.` }),
@@ -315,6 +319,169 @@ async function keepImported(items, done) {
   if (navigator.locks) await navigator.locks.request('shared-inbox-import', save); else await save();
   done();
   if (location.hash === '#/share') await render(); else go('#/share');
+}
+
+// ---------- bulk collection (needs the crawler server on this computer) ----------
+
+const COLLECT_REASONS = {
+  finished: '목록의 회차를 모두 처리했습니다.',
+  limit_reached: '정한 수만큼 수집했습니다.',
+  interrupted: '중단했습니다. 시작을 누르면 이어받습니다.',
+  blocked: '접근 제한이 감지되어 멈췄습니다.',
+  repeated_failures: '연속으로 실패해 멈췄습니다.',
+  discovery_failed: '회차 목록을 찾지 못했습니다.',
+  browser_error: '수집용 브라우저에서 오류가 났습니다.',
+  error: '수집을 실행하지 못했습니다.',
+};
+
+async function collectorRequest(action, body) {
+  let response;
+  try {
+    response = await fetch(`${CRAWLER_API_URL}/jobs/${action}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      signal: AbortSignal.timeout(30000), cache: 'no-store', credentials: 'omit'
+    });
+  } catch {
+    throw new Error('이 컴퓨터의 수집 서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인하세요.');
+  }
+  const data = await response.json().catch(() => null);
+  if (response.status === 404) throw new Error('수집 서버가 예전 버전입니다. 서버를 다시 시작하세요.');
+  if (!response.ok || !data) throw new Error(data?.detail?.message ?? `HTTP ${response.status}`);
+  return data;
+}
+
+// Everything is fetched first, then saved at once: a failed request never leaves half an import.
+async function importCollected(url, workId, title) {
+  const items = [];
+  let after = 0, page;
+  do {
+    page = await collectorRequest('results', { url, after });
+    items.push(...page.items);
+    after = page.next;
+  } while (page.more);
+  if (!items.length) return { count: 0 };
+  return locked(async () => {
+    const work = workId ? await getWork(workId)
+      : { id: newId(), title, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
+    if (!work) throw new Error('선택한 작품이 없습니다.');
+    const fresh = newCollected(work.episodes, items, Date.now());
+    if (fresh.length) await saveWork({ ...work, episodes: [...work.episodes, ...fresh] });
+    return { count: fresh.length, workId: fresh.length || workId ? work.id : null };
+  });
+}
+
+async function collectScreen() {
+  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const form = load('collect', {});
+  const remember = patch => store('collect', Object.assign(form, patch));
+  const field = (id, props) => h('input', { type: 'text', id, autocomplete: 'off', autocapitalize: 'off', spellcheck: false, ...props });
+
+  const url = field('collect-url', { inputMode: 'url', placeholder: '작품 페이지 주소 (https://...)', value: form.url ?? '' });
+  const limit = field('collect-limit', { inputMode: 'numeric', value: form.limit ?? '3' });
+  const name = field('collect-name', { placeholder: '새 작품 이름', value: form.name ?? '' });
+  const target = h('select', { id: 'collect-work' }, h('option', { value: '', textContent: '새 작품 만들기' }),
+    ...works.map(w => h('option', { value: w.id, textContent: w.title })));
+  target.value = works.some(w => w.id === form.workId) ? form.workId : '';
+  const nameRow = h('div', { hidden: target.value !== '' }, h('label', { htmlFor: 'collect-name', textContent: '새 작품 이름' }), name);
+  const bar = h('progress', { max: 100, value: 0, hidden: true, ariaLabel: '수집 진행률' });
+  const message = h('p', { className: 'hint', role: 'status' });
+  const detail = h('p', { className: 'hint' });
+  let timer = 0, blocked = 0, busy = false;
+
+  const address = () => url.value.trim();
+  const show = data => {
+    blocked = data.blocked;
+    const goal = Math.min(data.limit ?? (Number(limit.value) || data.discovered), data.discovered);
+    const percent = goal ? Math.min(100, Math.round(data.completed * 100 / goal)) : 0;
+    bar.hidden = !data.discovered;
+    bar.value = percent;
+    const state = data.active ? '수집하는 중입니다.' : COLLECT_REASONS[data.reason] ?? (data.discovered ? '실행 중이 아닙니다.' : '아직 수집한 내용이 없습니다.');
+    message.textContent = data.discovered
+      ? `${state} 발견 ${data.discovered} · 제한 ${data.limit ?? limit.value} · 완료 ${data.completed} · 대기 ${data.pending} · 실패 ${data.failed} · 차단 ${data.blocked} · ${percent}%`
+      : state;
+    detail.textContent = !data.active && data.last_error ? `마지막 오류: ${data.last_error}` : '';
+    start.disabled = data.active;
+    stop.disabled = !data.active;
+    unblock.hidden = data.active || !data.blocked || Boolean(data.last_error?.startsWith('anti_bot:'));
+  };
+  const refresh = async () => {
+    clearTimeout(timer);
+    if (!address()) return;
+    let again = false;
+    try {
+      const data = await collectorRequest('status', { url: address() });
+      show(data);
+      again = data.active;
+    } catch (error) {
+      message.textContent = error.message;
+      detail.textContent = '';
+      start.disabled = false;
+    }
+    if (again) timer = setTimeout(() => { if (message.isConnected) refresh(); }, 2000);
+  };
+  const guarded = task => async () => {
+    if (busy) return;
+    if (!address()) return toast('주소를 입력하세요.');
+    busy = true;
+    try { await task(); } catch (error) { alert(error.message); } finally { busy = false; }
+  };
+  const begin = async unblocking => {
+    const count = Number(limit.value);
+    if (!Number.isInteger(count) || count < 1 || count > 1000) return toast('수집 제한은 1~1000 사이의 숫자입니다.');
+    await collectorRequest('start', { url: address(), limit: count, unblock: unblocking });
+    await refresh();
+  };
+
+  const start = button('시작 / 이어받기', guarded(() => begin(false)), 'primary grow');
+  const stop = button('중단', guarded(async () => { await collectorRequest('stop', { url: address() }); await refresh(); }), 'grow');
+  stop.disabled = true;
+  const unblock = button('차단 해제 후 이어받기', guarded(async () => {
+    if (await ask(`차단된 작업이 ${blocked}개 있습니다. 이 사이트에서 수집을 계속해도 되는지 확인했나요?`, { ok: '확인했고 계속하기' })) await begin(true);
+  }));
+  unblock.hidden = true;
+  const importButton = button('완료한 회차를 서재에 넣기', guarded(async () => {
+    const workId = target.value;
+    if (!workId && !name.value.trim()) return toast('새 작품 이름을 입력하세요.');
+    importButton.disabled = true;
+    try {
+      const result = await importCollected(address(), workId, name.value.trim());
+      if (!result.count) return toast('새로 넣을 회차가 없습니다.');
+      remember({ workId: result.workId });
+      navigator.storage?.persist?.();
+      toast(`${result.count}개 회차를 넣었습니다.`);
+      go('#/work/' + result.workId);
+    } finally {
+      importButton.disabled = false;
+    }
+  }), 'grow');
+
+  url.oninput = () => {
+    clearTimeout(timer);
+    // A different address is a different job: do not keep the previous work selected.
+    remember({ url: address(), workId: '', name: '' });
+    target.value = name.value = '';
+    nameRow.hidden = false;
+    message.textContent = detail.textContent = '';
+    bar.hidden = unblock.hidden = true;
+    start.disabled = false;
+    stop.disabled = true;
+  };
+  limit.oninput = () => remember({ limit: limit.value.trim() });
+  name.oninput = () => remember({ name: name.value });
+  target.onchange = () => { remember({ workId: target.value }); nameRow.hidden = target.value !== ''; };
+  if (address()) refresh();
+
+  return [
+    header('대량 수집 (PC)', '#/'),
+    h('p', { className: 'hint', textContent: '이 컴퓨터에서 켠 수집 서버가 필요합니다. 휴대전화에서는 쓸 수 없습니다. 수집과 저장이 허락된 글에만 사용하세요.' }),
+    h('label', { htmlFor: 'collect-url', textContent: '작품 페이지 주소' }), url,
+    h('label', { htmlFor: 'collect-limit', textContent: '수집 제한 (최대 1000, 처음에는 3으로 시험하세요)' }), limit,
+    h('div', { className: 'row' }, start, stop, button('상태 확인', guarded(refresh))),
+    bar, message, detail, unblock,
+    h('label', { htmlFor: 'collect-work', textContent: '넣을 작품' }), target, nameRow,
+    h('div', { className: 'row' }, importButton),
+    h('p', { className: 'hint', textContent: '이미 넣은 회차는 건너뛰고, 새 회차는 작품 맨 뒤에 붙입니다.' }),
+  ];
 }
 
 // The side menu holds what is not needed while browsing: new work, backup, help.
@@ -941,6 +1108,7 @@ async function render() {
   if (screen === 'new') nodes = await workForm();
   else if (screen === 'share') nodes = await shareScreen();
   else if (screen === 'search') nodes = await searchScreen();
+  else if (screen === 'collect') nodes = await collectScreen();
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
