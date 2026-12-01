@@ -26,7 +26,7 @@ from crawler import CrawlError
 MAX_EPISODES = 1000
 MAX_RETRIES = 3
 BACKOFF_SECONDS = 2  # 2, 4, 8
-PACE_SECONDS = (5, 30)  # random pause before each episode request
+PACE_SECONDS = (5, 20)  # random pause before each episode request
 MAX_CONSECUTIVE_FAILURES = 3
 VISIT_TIMEOUT = 60
 LISTING_TIMEOUT = 240  # scrolling a lazy list takes longer than one visit
