@@ -30,6 +30,7 @@ li small { display: block; margin-top: 4px; font-weight: 400; }
 .hint { line-height: 1.6; }
 progress { width: 100%; accent-color: var(--accent); }
 #collect-limit { max-width: 8em; }
+.check { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 #collect-work { width: 100%; font: inherit; font-size: 16px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--fg); }
 
 label { display: block; font-size: 13px; margin: 12px 0 4px; }

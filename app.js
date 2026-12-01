@@ -387,7 +387,9 @@ async function collectScreen() {
   const bar = h('progress', { max: 100, value: 0, hidden: true, ariaLabel: '수집 진행률' });
   const message = h('p', { className: 'hint', role: 'status' });
   const detail = h('p', { className: 'hint' });
-  let timer = 0, blocked = 0, busy = false, latest = 0;
+  const note = h('p', { className: 'hint' });
+  const auto = h('input', { type: 'checkbox', id: 'collect-auto', checked: Boolean(form.auto) });
+  let timer = 0, blocked = 0, busy = false, latest = 0, sent = 0, total = 0, importing = false;
 
   const address = () => url.value.trim();
   const show = data => {
@@ -408,6 +410,37 @@ async function collectScreen() {
     start.disabled = data.active;
     stop.disabled = !data.active;
     unblock.hidden = data.active || !data.blocked || Boolean(data.last_error?.startsWith('anti_bot:'));
+    importNew(data);
+  };
+  // Saved in batches of ten and once more when the job ends, so a synced library is not written for every episode.
+  const importNew = async data => {
+    if (!auto.checked || importing || !(data.completed - sent >= 10 || (!data.active && data.completed !== sent))) return;
+    if (!target.value && !name.value.trim()) return stopAuto('새 작품 이름을 입력하세요.');
+    const asked = address(), workId = target.value, title = name.value.trim();
+    importing = true;
+    try {
+      const result = await importCollected(asked, workId, title);
+      if (asked !== address()) return;
+      sent = data.completed;
+      if (!workId && result.workId) { // the new work now exists: keep adding to it
+        target.append(h('option', { value: result.workId, textContent: title }));
+        target.value = result.workId;
+        nameRow.hidden = true;
+        remember({ workId: result.workId });
+      }
+      total += result.count;
+      note.textContent = total ? `자동으로 ${total}개 회차를 서재에 넣었습니다.` : '';
+      navigator.storage?.persist?.();
+    } catch (error) {
+      stopAuto(error.message);
+    } finally {
+      importing = false;
+    }
+  };
+  const stopAuto = reason => {
+    auto.checked = false;
+    remember({ auto: false });
+    note.textContent = `자동 넣기를 껐습니다. ${reason}`;
   };
   const refresh = async () => {
     clearTimeout(timer);
@@ -472,10 +505,17 @@ async function collectScreen() {
     nameRow.hidden = false;
     message.textContent = detail.textContent = '';
     bar.hidden = unblock.hidden = true;
+    sent = total = 0;
+    note.textContent = '';
     start.disabled = false;
     stop.disabled = true;
     latest++;
     if (address().startsWith('https://')) timer = setTimeout(() => { if (message.isConnected) refresh(); }, 700);
+  };
+  auto.onchange = () => {
+    if (auto.checked && !target.value && !name.value.trim()) { auto.checked = false; return toast('새 작품 이름을 입력하세요.'); }
+    remember({ auto: auto.checked });
+    if (auto.checked) refresh();
   };
   limit.oninput = () => remember({ limit: limit.value.trim() });
   name.oninput = () => remember({ name: name.value });
@@ -490,6 +530,7 @@ async function collectScreen() {
     h('div', { className: 'row' }, start, stop),
     bar, message, detail, unblock,
     h('label', { htmlFor: 'collect-work', textContent: '넣을 작품' }), target, nameRow,
+    h('label', { className: 'check' }, auto, ' 완료되면 자동으로 서재에 넣기 (이 화면을 열어 둔 동안)'), note,
     h('div', { className: 'row' }, importButton),
     h('p', { className: 'hint', textContent: '이미 넣은 회차는 건너뛰고, 새 회차는 회차 순서에 맞춰 넣습니다.' }),
   ];
