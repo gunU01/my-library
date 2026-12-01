@@ -41,8 +41,11 @@ class CrawlError(Exception):
         self.rows = rows or []
 
 
+DEFAULT_ALLOWED_HOSTS = {'www.joara.com', 'api.joara.com'}
+
+
 def allowed_hosts():
-    return {h.strip().lower() for h in os.getenv('CRAWLER_ALLOWED_HOSTS', '').split(',') if h.strip()}
+    return DEFAULT_ALLOWED_HOSTS | {h.strip().lower() for h in os.getenv('CRAWLER_ALLOWED_HOSTS', '').split(',') if h.strip()}
 
 
 def validate_url(url):
