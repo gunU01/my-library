@@ -119,7 +119,7 @@ const PRESETS = {
   '큼직': { size: 17, line: 2, margin: 2 },
 };
 const saved = load('settings', {});
-const settings = { ...PRESETS['기본'], font: 'pretendard', wrap: 'keep-all', ...saved };
+const settings = { ...PRESETS['기본'], font: 'pretendard', wrap: 'keep-all', spread: 'auto', ...saved };
 if (!saved.compact) {
   if (saved.size) settings.size = saved.size - 1;
   settings.compact = true;
@@ -172,7 +172,8 @@ function settingsPanel() {
     stepper('줄간격', 'line', 0, LINE_HEIGHTS.length - 1, v => `${v + 1} / ${LINE_HEIGHTS.length}`),
     stepper('좌우여백', 'margin', 0, MARGINS.length - 1, v => `${v + 1} / ${MARGINS.length}`),
     choices('글꼴', 'font', Object.entries(FONTS).map(([key, [label]]) => [key, label])),
-    choices('줄바꿈', 'wrap', [['keep-all', '단어단위'], ['break-all', '글자단위']]));
+    choices('줄바꿈', 'wrap', [['keep-all', '단어단위'], ['break-all', '글자단위']]),
+    choices('넓은 화면', 'spread', [['auto', '두 쪽 보기'], ['off', '한 쪽 보기']]));
   refresh();
   return panel;
 }
@@ -803,23 +804,36 @@ let pager = null; // the open reader
 // Splits the text into screen-sized pages with CSS columns, so no line is ever cut in half.
 function createPager(view, article, number, episode, moved) {
   let page = 0;
-  let count = 1;
+  let count = 1; // spreads: what one swipe moves
+  let columns = 1; // single pages, what the page number counts
+  let perView = 1;
   const step = () => view.clientWidth + PAGE_GAP;
 
   function show(target) {
     page = Math.max(0, Math.min(count - 1, target));
     article.style.transform = `translateX(${-page * step()}px)`;
-    number.textContent = `${page + 1} / ${count}`;
+    number.textContent = pageLabel(page, perView, columns);
     const ratio = count > 1 ? page / (count - 1) : 0;
     store('pos:' + episode.id, ratio);
     moved(page, count, count > 1 ? ratio : 1);
   }
   // Re-count after the size, font or screen changes, staying at the same place in the text.
   function layout(ratio = count > 1 ? page / (count - 1) : 0) {
+    perView = columnsPerView(innerWidth, settings.spread);
+    document.documentElement.dataset.spread = perView; // widens the reading area before it is measured
     if (!view.clientWidth) return;
     article.classList.remove('turning');
-    article.style.columnWidth = view.clientWidth + 'px';
-    count = Math.max(1, Math.round((article.scrollWidth + PAGE_GAP) / step()));
+    const width = columnWidth(view.clientWidth, PAGE_GAP, perView);
+    article.style.columnWidth = width + 'px';
+    columns = columnCount(article.scrollWidth, width, PAGE_GAP);
+    if (perView > 1) { // a short text leaves the second column of the last spread empty: do not count it
+      const range = document.createRange();
+      range.selectNodeContents(article);
+      const left = article.getBoundingClientRect().left;
+      const end = Math.max(0, ...Array.from(range.getClientRects(), rect => rect.right - left));
+      columns = Math.min(columns, usedColumns(end, width, PAGE_GAP));
+    }
+    count = spreadCount(columns, perView);
     show(Math.round(ratio * (count - 1)));
   }
   function start(at) {
