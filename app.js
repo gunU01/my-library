@@ -393,11 +393,15 @@ async function collectScreen() {
     blocked = data.blocked;
     const goal = Math.min(data.limit ?? (Number(limit.value) || data.discovered), data.discovered);
     const percent = goal ? Math.min(100, Math.round(data.completed * 100 / goal)) : 0;
-    bar.hidden = !data.discovered;
-    bar.value = percent;
-    const state = data.active ? '수집하는 중입니다.' : COLLECT_REASONS[data.reason] ?? (data.discovered ? '실행 중이 아닙니다.' : '아직 수집한 내용이 없습니다.');
+    // While the episode list is being read again, the stored rows are only the old ones, so a percentage would mislead.
+    const listing = data.active && !data.pending && !data.running && data.completed < (data.limit ?? Number(limit.value));
+    bar.hidden = !listing && !data.discovered;
+    if (listing) bar.removeAttribute('value'); // indeterminate
+    else bar.value = percent;
+    const state = listing ? '회차 목록을 확인하는 중입니다.'
+      : data.active ? '수집하는 중입니다.' : COLLECT_REASONS[data.reason] ?? (data.discovered ? '실행 중이 아닙니다.' : '아직 수집한 내용이 없습니다.');
     message.textContent = data.discovered
-      ? `${state} 발견 ${data.discovered} · 제한 ${data.limit ?? limit.value} · 완료 ${data.completed} · 대기 ${data.pending} · 실패 ${data.failed} · 차단 ${data.blocked} · ${percent}%`
+      ? `${state} 발견 ${data.discovered} · 제한 ${data.limit ?? limit.value} · 완료 ${data.completed} · 대기 ${data.pending} · 실패 ${data.failed} · 차단 ${data.blocked}${listing ? '' : ` · ${percent}%`}`
       : state;
     detail.textContent = !data.active && data.last_error ? `마지막 오류: ${data.last_error}` : '';
     start.disabled = data.active;
