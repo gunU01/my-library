@@ -233,32 +233,15 @@ function backupSection(works, closeMenu) {
     action('restore', '백업 복원', () => { closeMenu(); backupInput.click(); }),
     h('p', { className: 'hint', textContent: `${state} 복원할 때 내용이 다른 회차는 바꾸기 전에 물어봅니다.` }),
     h('div', { className: 'row' }, urlInput, button('불러오기', submitUrl, 'grow')),
-    h('p', { className: 'hint', textContent: '일부 출처만 지원하며, 대부분은 아직 가져올 수 없습니다.' }));
+    h('p', { className: 'hint', textContent: '주소로 가져오기는 아직 지원하지 않습니다.' }));
 }
 
-// A hand-kept copy of the source decisions in importer/platforms/ (Node-only code this
-// browser page cannot load). Keep this in sync by hand when that registry changes.
-// TODO: this is a placeholder until a real backend exists. The browser cannot run the
-// importer's HTTP transport, robots.txt check or parsers, and fetching another site's
-// page directly from here would usually be blocked by that site's CORS policy anyway, so
-// for now every address either matches a known, still-restricted source below, or is
-// reported as unsupported. Nothing is ever fetched from this screen.
-const KNOWN_SOURCES = [
-  {
-    hosts: ['www.example.org'],
-    matches: url => /^\/book\/[1-9]\d{0,11}\/?$/.test(url.pathname),
-    blocked: '웹소설 사이트가 서면으로 승인한 인터페이스가 있거나, 웹소설 사이트에서 받은 원고 파일이 있다면 그걸로 가져오세요.',
-  },
-];
-
+// TODO: fetching is not implemented yet. Nothing is fetched from this screen.
 function importByUrl(address) {
   let url;
   try { url = new URL(address); } catch { return alert('올바른 주소(https://로 시작)를 입력하세요.'); }
   if (url.protocol !== 'https:') return alert('https 주소만 입력할 수 있습니다.');
-  const source = KNOWN_SOURCES.find(s => s.hosts.includes(url.hostname));
-  if (!source) return alert('이 주소의 출처는 아직 지원하지 않습니다.');
-  if (!source.matches(url)) return alert('이 주소는 지원하는 출처의 작품 페이지 형식이 아닙니다.');
-  alert(source.blocked);
+  alert('주소로 가져오기는 아직 지원하지 않습니다.');
 }
 
 // The side menu holds what is not needed while browsing: new work, backup, help.
