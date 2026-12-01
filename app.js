@@ -225,11 +225,6 @@ function backupSection(works, closeMenu) {
   const exportButton = action('save', '백업 내보내기', () => { closeMenu(); exportBackup(); });
   exportButton.disabled = !works.length;
 
-  const urlInput = h('input', { type: 'text', inputMode: 'url', placeholder: '작품 페이지 주소 (https://...)', autocapitalize: 'off', autocorrect: 'off', spellcheck: false });
-  const mode = h('select', { ariaLabel: '가져오기 방식' }, h('option', { value: 'crawl', textContent: '회차 목록' }), h('option', { value: 'direct', textContent: 'HTML / TXT' }));
-  const submitUrl = () => { const address = urlInput.value.trim(); if (address) importByUrl(address, closeMenu, mode.value); };
-  urlInput.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submitUrl(); } };
-
   const collect = link('', '#/collect', 'button menuitem');
   collect.append(icon('list'), '대량 수집 (PC)');
 
@@ -237,90 +232,11 @@ function backupSection(works, closeMenu) {
     collect,
     exportButton,
     action('restore', '백업 복원', () => { closeMenu(); backupInput.click(); }),
-    h('p', { className: 'hint', textContent: `${state} 복원할 때 내용이 다른 회차는 바꾸기 전에 물어봅니다.` }),
-    h('div', { className: 'row' }, urlInput, button('불러오기', submitUrl, 'grow')),
-    mode,
-    h('p', { className: 'hint', textContent: '회차 목록은 허용된 크롤러 서버를 사용하며, HTML/TXT는 CORS를 허용한 주소만 가져옵니다. 수집과 저장이 허락된 글에만 사용하세요.' }));
+    h('p', { className: 'hint', textContent: `${state} 복원할 때 내용이 다른 회차는 바꾸기 전에 물어봅니다.` }));
 }
 
-// Only the text of a fetched page is kept. DOMParser runs no scripts and loads nothing.
-function pageText(html) {
-  const page = new DOMParser().parseFromString(html, 'text/html');
-  page.querySelectorAll('script, style, noscript, template, nav, header, footer, aside, form, button').forEach(el => el.remove());
-  const root = page.querySelector('article') ?? page.querySelector('main') ?? page.body;
-  root.querySelectorAll('br').forEach(el => el.replaceWith('\n'));
-  root.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr, section').forEach(el => { el.prepend('\n'); el.append('\n'); });
-  return { title: page.title.trim(), text: root.textContent.replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim() };
-}
-
-// Explicit modes prevent a denied crawl from being retried by another path.
+// The crawler server runs on this computer.
 const CRAWLER_API_URL = (globalThis.CRAWLER_API_URL ?? 'http://127.0.0.1:8000').replace(/\/$/, '');
-let importingUrl = false;
-let lastImportTimestamp = 0;
-
-async function importByUrl(address, done, mode = 'crawl') {
-  if (importingUrl) return toast('이미 가져오는 중입니다.');
-  let url;
-  try { url = new URL(address); } catch { return alert('올바른 HTTPS 주소를 입력하세요.'); }
-  if (url.protocol !== 'https:' || url.username || url.password) return alert('인증 정보 없는 HTTPS 주소만 입력할 수 있습니다.');
-  importingUrl = true;
-  try {
-    let items;
-    let warning;
-    if (mode === 'crawl') {
-      toast('회차를 가져오는 중입니다.');
-      const response = await fetch(`${CRAWLER_API_URL}/crawl`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: url.href }),
-        signal: AbortSignal.timeout(330000), cache: 'no-store', credentials: 'omit'
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail?.message ?? `HTTP ${response.status}`);
-      items = data.items;
-      warning = data.warning?.message;
-    } else {
-      const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(20000) });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const type = response.headers.get('content-type') ?? '';
-      if (!/^text\/(html|plain)(?:;|$)/i.test(type)) throw new Error('HTML 또는 TXT 주소만 지원합니다.');
-      const body = decodeText(await response.arrayBuffer());
-      items = [/^text\/html/i.test(type) ? pageText(body) : { title: '', text: body.trim() }];
-    }
-    if (!Array.isArray(items) || !items.length || items.some(item => !item || typeof item.title !== 'string' || typeof item.text !== 'string' || !item.text.trim())) {
-      throw new Error('응답에 유효한 본문이 없습니다.');
-    }
-    await keepImported(items, done);
-    if (warning) alert(`일부 수집 완료: ${warning}`);
-  } catch (error) {
-    alert('가져오지 못했습니다. ' + (error.message || '연결 오류'));
-  } finally {
-    importingUrl = false;
-  }
-}
-
-async function keepImported(items, done) {
-  const save = async () => {
-    const inbox = await caches.open('shared-inbox');
-    let timestamp = Math.max(Date.now(), lastImportTimestamp + 1);
-    const keys = await inbox.keys();
-    const used = new Set(keys.map(key => key.url));
-    const keyFor = (stamp, index) => `shared/${stamp}-${String(index).padStart(3, '0')}`;
-    while (items.some((_, i) => used.has(new URL(keyFor(timestamp, i), location.href).href))) timestamp++;
-    lastImportTimestamp = timestamp;
-    let saved = 0;
-    try {
-      for (const [index, item] of items.entries()) {
-        await inbox.put(keyFor(timestamp, index), new Response(JSON.stringify({ title: item.title, text: item.text })));
-        saved++;
-      }
-    } catch {
-      throw new Error(`${saved}개 글 저장 후 중단되었습니다.`);
-    }
-  };
-  if (navigator.locks) await navigator.locks.request('shared-inbox-import', save); else await save();
-  done();
-  if (location.hash === '#/share') await render(); else go('#/share');
-}
 
 // ---------- bulk collection (needs the crawler server on this computer) ----------
 
