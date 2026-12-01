@@ -491,7 +491,7 @@ async function collectScreen() {
     bar, message, detail, unblock,
     h('label', { htmlFor: 'collect-work', textContent: '넣을 작품' }), target, nameRow,
     h('div', { className: 'row' }, importButton),
-    h('p', { className: 'hint', textContent: '이미 넣은 회차는 건너뛰고, 새 회차는 작품 맨 뒤에 붙입니다.' }),
+    h('p', { className: 'hint', textContent: '이미 넣은 회차는 건너뛰고, 새 회차는 회차 순서에 맞춰 넣습니다.' }),
   ];
 }
 
