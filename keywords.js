@@ -1,4 +1,4 @@
-const GENRES = ['로맨스', '로판', '판타지', 'BL'];
+const GENRES = ['로맨스', '로판', '판타지', 'BL', '패러디'];
 
 // Genre keywords offered as buttons. Anything else a work uses shows up under "내 키워드".
 const KEYWORDS = {
