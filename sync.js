@@ -69,6 +69,21 @@
     return result;
   }
 
+  // Where each work was last read: { workId: { last: episodeId, at: time } }. The later reading wins,
+  // and a deleted work keeps no entry. It lives in its own small file so that turning to the next
+  // episode never uploads a work with all its text.
+  function mergeProgress(mine, theirs, works) {
+    const valid = p => p && typeof p.last === 'string' && Number.isFinite(p.at);
+    const result = {};
+    for (const id of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+      if (!works[id]) continue;
+      const [a, b] = [mine[id], theirs[id]];
+      const pick = valid(a) && valid(b) ? (b.at > a.at ? b : a) : valid(a) ? a : valid(b) ? b : null;
+      if (pick) result[id] = { last: pick.last, at: pick.at };
+    }
+    return result;
+  }
+
   // ---------- GitHub ----------
 
   class SyncError extends Error {
@@ -114,11 +129,13 @@
   }
 
   const PATH = /^works\/([^/]+)\.json$/;
+  const PROGRESS = 'progress.json';
   const MARKER = 'library.json'; // says "this repository already holds the library"
 
   // local.read() -> works by id. local.apply(fn) must replace the library with fn(current) atomically.
   // state.load() / state.save() keep what both sides agreed on last time.
-  async function syncOnce({ api, repo, local, state }) {
+  // progress (optional): read() -> reading positions by work id, apply(map) stores the newer ones.
+  async function syncOnce({ api, repo, local, state, progress }) {
     const info = check(await api('GET', `/repos/${repo}`));
     // Never upload manuscripts to a repository other people can read.
     if (info.private !== true) throw new SyncError('public');
@@ -160,8 +177,30 @@
       const changed = [...new Set([...Object.keys(merged), ...Object.keys(theirs)])]
         .filter(id => !same(merged[id], theirs[id]));
 
-      if (changed.length || !marked) {
+      let remoteProgress = {};
+      let progressSha = last.progressSha;
+      const progressFile = tree.tree.find(f => f.type === 'blob' && f.path === PROGRESS);
+      if (progress && progressFile) {
+        progressSha = progressFile.sha;
+        if (last.progressSha === progressFile.sha && last.progress) remoteProgress = last.progress;
+        else {
+          const blob = check(await api('GET', `/repos/${repo}/git/blobs/${progressFile.sha}`));
+          // A damaged progress file only costs the saved positions, so it never stops the sync.
+          try { remoteProgress = JSON.parse(fromBase64(blob.content)).progress ?? {}; } catch { remoteProgress = {}; }
+        }
+      }
+      const myProgress = progress ? await progress.read() : {};
+      const mergedProgress = progress ? mergeProgress(myProgress, remoteProgress, merged) : {};
+      const progressChanged = Boolean(progress) && !same(mergedProgress, remoteProgress);
+      const progressNewer = Object.keys(mergedProgress).filter(id => !same(mergedProgress[id], myProgress[id]));
+
+      if (changed.length || !marked || progressChanged) {
         const entries = marked ? [] : [{ path: MARKER, mode: '100644', type: 'blob', content: '{"app":"my-library"}\n' }];
+        if (progressChanged) {
+          const content = JSON.stringify({ app: 'my-library', progress: mergedProgress });
+          entries.push({ path: PROGRESS, mode: '100644', type: 'blob', content });
+          progressSha = await blobSha(content);
+        }
         for (const id of changed) {
           const entry = { path: `works/${id}.json`, mode: '100644', type: 'blob' };
           if (merged[id]) {
@@ -182,16 +221,17 @@
 
       // Anything written while the network was busy is merged again, not overwritten.
       await local.apply(current => mergeLibrary(snapshot, current, merged));
-      await state.save({ repo, works: merged, shas });
+      if (progress && progressNewer.length) await progress.apply(Object.fromEntries(progressNewer.map(id => [id, mergedProgress[id]])));
+      await state.save({ repo, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha });
       return {
         uploaded: changed.length,
-        downloaded: [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length,
+        downloaded: [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length + progressNewer.length,
       };
     }
     throw new SyncError('busy');
   }
 
-  const api = { same, mergeEpisodes, mergeLibrary, syncOnce, githubApi, SyncError };
+  const api = { same, mergeEpisodes, mergeLibrary, mergeProgress, syncOnce, githubApi, SyncError };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.Sync = api;
 })();
