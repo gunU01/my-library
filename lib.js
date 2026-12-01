@@ -161,4 +161,18 @@ function newCollected(episodes, items, added) {
   return result;
 }
 
-if (typeof module !== 'undefined') module.exports = { newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+// Page layout of the reader. The text flows in CSS columns; on a wide screen two columns make one
+// spread, like an open book. Page numbers count single columns, the reader moves one spread at a time.
+const SPREAD_MIN_WIDTH = 900;
+const columnsPerView = (windowWidth, mode) => mode !== 'off' && windowWidth >= SPREAD_MIN_WIDTH ? 2 : 1;
+const columnWidth = (viewWidth, gap, perView) => (viewWidth - gap * (perView - 1)) / perView;
+const columnCount = (scrollWidth, width, gap) => Math.max(1, Math.round((scrollWidth + gap) / (width + gap)));
+// Columns up to where the text ends, from the right edge of the last line.
+const usedColumns = (extent, width, gap) => Math.max(1, Math.ceil(extent / (width + gap)));
+const spreadCount = (columns, perView) => Math.ceil(columns / perView);
+function pageLabel(spread, perView, columns) {
+  const first = spread * perView + 1, last = Math.min(columns, first + perView - 1);
+  return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
+}
+
+if (typeof module !== 'undefined') module.exports = { columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };

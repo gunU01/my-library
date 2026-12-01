@@ -211,6 +211,8 @@ dialog.ask button.danger { background: #d9453b; color: #fff; font-weight: 700; }
 .surface { position: absolute; inset: 0; touch-action: pan-y; cursor: pointer; }
 .pager { position: absolute; top: calc(22px + env(safe-area-inset-top)); bottom: calc(34px + env(safe-area-inset-bottom)); left: var(--pad, 16px); right: var(--pad, 16px); overflow: hidden; }
 .pager article { height: 100%; margin: 0; padding: 0; column-gap: 40px; column-fill: auto; orphans: 1; widows: 1; }
+[data-spread="2"] .reading { max-width: 1100px; }
+[data-spread="2"] .pager article { column-rule: 1px solid #2a2a2a; }
 .pager article.turning { transition: transform .24s cubic-bezier(.25, .8, .35, 1); }
 .pagenumber { position: absolute; left: 0; right: 0; bottom: calc(10px + env(safe-area-inset-bottom)); text-align: center; font-size: 11px; color: #6f6f6f; }
 .reading .topbar { position: absolute; top: 0; left: 0; right: 0; margin: 0; }
