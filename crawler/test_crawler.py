@@ -28,7 +28,7 @@ def test_links():
         row('no cid', query(3), ''), row('hash', '#'), row('outside', 'https://other.test' + query(4)),
         row('not viewer', '/5?cid=c&bookCode=b&sortno=5'), row('missing sortno', '/viewer?cid=c&bookCode=b'),
         row('empty cid param', '/viewer?cid=&bookCode=b&sortno=6'), row('bad', 'https://example.com:bad' + query(7))]
-    assert crawler.extract_episodes(page) == [{'title':'one','link':'https://example.com' + query(1)}, {'title':'two','link':'https://example.com' + query(2)}]
+    assert [(e['title'], e['link']) for e in crawler.extract_episodes(page)] == [('one', 'https://example.com' + query(1)), ('two', 'https://example.com' + query(2))]
 
 def test_api():
     client = TestClient(server.app)

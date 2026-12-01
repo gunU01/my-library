@@ -140,4 +140,19 @@ function isBackup(data) {
     w.episodes.every(e => str(e?.id) && str(e.title) && str(e.text)));
 }
 
-if (typeof module !== 'undefined') module.exports = { splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+// Episodes from the local collector get an id made from their source, so importing again, or
+// importing on a second device and syncing, never adds the same episode twice. Existing ones
+// are left as they are because the reader may have edited them.
+function newCollected(episodes, items, added) {
+  const have = new Set(episodes.map(e => e.id));
+  const fresh = [];
+  for (const item of items) {
+    const id = 'crawl-' + item.key;
+    if (have.has(id)) continue;
+    have.add(id);
+    fresh.push({ id, added, title: item.title, text: item.text });
+  }
+  return fresh;
+}
+
+if (typeof module !== 'undefined') module.exports = { newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };

@@ -1,0 +1,30 @@
+<!doctype html>
+<meta charset="utf-8">
+<a href="/viewer?cid=outside&bookCode=b&sortno=99" data-cid="outside">outside the chapter area</a>
+<div class="book-chapter-content">
+  <div class="book-episode-box">
+    <div class="episode-list">
+      <strong class="book-subtitle">Prologue</strong>
+      <div class="episode-items"><a data-cid="c1" href="/viewer?cid=ab%2Bc%2F%3D%3D&bookCode=B1&sortno=3&q=a+b&k=%ED%95%9C">read</a></div>
+    </div>
+    <div class="episode-list">
+      <strong class="book-subtitle">Chapter, "Two"</strong>
+      <div class="episode-items"><a data-cid="c2" href="viewer?cid=c2&bookCode=B1&sortno=7&t=x=y~!*'()">read</a></div>
+    </div>
+    <div class="episode-list">
+      <strong class="book-subtitle">Duplicate</strong>
+      <div class="episode-items"><a data-cid="c2" href="/viewer?cid=c2&bookCode=B1&sortno=7&t=x=y~!*'()#top">read</a></div>
+    </div>
+    <div class="episode-list">
+      <strong class="book-subtitle">Invalid</strong>
+      <div class="episode-items">
+        <a data-cid="x" href="#">hash</a>
+        <a data-cid="x" href="javascript:void(0)">script</a>
+        <a data-cid="x" href="https://other.test/viewer?cid=x&bookCode=B1&sortno=1">outside origin</a>
+        <a data-cid="x" href="/notice?cid=x&bookCode=B1&sortno=1">not viewer</a>
+        <a data-cid="" href="/viewer?cid=y&bookCode=B1&sortno=1">no data-cid</a>
+        <a href="/viewer?cid=z&bookCode=B1&sortno=1">missing data-cid</a>
+      </div>
+    </div>
+  </div>
+</div>
