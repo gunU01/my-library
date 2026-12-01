@@ -225,7 +225,7 @@ function backupSection(works, closeMenu) {
   exportButton.disabled = !works.length;
 
   const urlInput = h('input', { type: 'text', inputMode: 'url', placeholder: '작품 페이지 주소 (https://...)', autocapitalize: 'off', autocorrect: 'off', spellcheck: false });
-  const submitUrl = () => { const address = urlInput.value.trim(); if (address) importByUrl(address); };
+  const submitUrl = () => { const address = urlInput.value.trim(); if (address) importByUrl(address, closeMenu); };
   urlInput.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); submitUrl(); } };
 
   return h('section', { className: 'backup' },
@@ -233,15 +233,45 @@ function backupSection(works, closeMenu) {
     action('restore', '백업 복원', () => { closeMenu(); backupInput.click(); }),
     h('p', { className: 'hint', textContent: `${state} 복원할 때 내용이 다른 회차는 바꾸기 전에 물어봅니다.` }),
     h('div', { className: 'row' }, urlInput, button('불러오기', submitUrl, 'grow')),
-    h('p', { className: 'hint', textContent: '주소로 가져오기는 아직 지원하지 않습니다.' }));
+    h('p', { className: 'hint', textContent: '다른 사이트의 앱이 읽도록 허용(CORS)한 주소만 가져올 수 있습니다. 수집과 저장이 허락된 글에만 사용하세요.' }));
 }
 
-// TODO: fetching is not implemented yet. Nothing is fetched from this screen.
-function importByUrl(address) {
+// Only the text of a fetched page is kept. DOMParser runs no scripts and loads nothing.
+function pageText(html) {
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  page.querySelectorAll('script, style, noscript, template, nav, header, footer, aside, form, button').forEach(el => el.remove());
+  const root = page.querySelector('article') ?? page.querySelector('main') ?? page.body;
+  root.querySelectorAll('br').forEach(el => el.replaceWith('\n'));
+  root.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote, pre, tr, section').forEach(el => { el.prepend('\n'); el.append('\n'); });
+  return { title: page.title.trim(), text: root.textContent.replace(/[ \t]*\n[ \t]*/g, '\n').replace(/\n{3,}/g, '\n\n').trim() };
+}
+
+// The browser reads another site only if that site allows it (CORS), and no cookies are sent.
+// The result waits with the shared texts until the reader files it into a work.
+async function importByUrl(address, done) {
   let url;
   try { url = new URL(address); } catch { return alert('올바른 주소(https://로 시작)를 입력하세요.'); }
   if (url.protocol !== 'https:') return alert('https 주소만 입력할 수 있습니다.');
-  alert('주소로 가져오기는 아직 지원하지 않습니다.');
+  let item;
+  try {
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(20000) });
+    if (!response.ok) return alert(`가져오지 못했습니다. (HTTP ${response.status})`);
+    const type = response.headers.get('content-type') ?? '';
+    if (!/^text\/(html|plain)/i.test(type)) return alert('글 페이지나 텍스트 파일 주소만 가져올 수 있습니다.');
+    const body = decodeText(await response.arrayBuffer());
+    item = /^text\/html/i.test(type) ? pageText(body) : { title: '', text: body.trim() };
+  } catch {
+    return alert('가져오지 못했습니다. 그 사이트가 다른 앱의 읽기를 허용하지 않거나 연결에 문제가 있습니다. 글을 복사해 붙여넣거나 TXT 파일로 추가하세요.');
+  }
+  if (!item.text) return alert('페이지에서 글을 찾지 못했습니다.');
+  try {
+    const inbox = await caches.open('shared-inbox');
+    await inbox.put(`shared/${Date.now()}-000`, new Response(JSON.stringify(item)));
+  } catch {
+    return alert('가져온 글을 보관하지 못했습니다.');
+  }
+  done();
+  if (location.hash === '#/share') await render(); else go('#/share');
 }
 
 // The side menu holds what is not needed while browsing: new work, backup, help.
