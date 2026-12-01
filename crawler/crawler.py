@@ -14,9 +14,10 @@ from urllib.parse import urljoin, urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
-EPISODE_SELECTOR = '.episode-list'
+EPISODE_SELECTOR = '.book-chapter-content .book-episode-box .episode-list'
 TITLE_SELECTOR = '.book-subtitle'
-LINK_SELECTOR = '.episode-items a[href]'
+LINK_SELECTOR = '.episode-items a[href][data-cid]'
+EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
 CONTENT_SELECTOR = '.view-scroll ol.text-wrap.no-print font'
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
 TIMEOUT = 10_000
@@ -174,29 +175,53 @@ def navigate(page, url, selector, deadline):
     except PlaywrightTimeout as exc:
         raise CrawlError('selector_timeout', f'대상 요소를 찾지 못했습니다: {selector}') from exc
     try:
-        page.wait_for_function('''({selector, links}) => Array.from(document.querySelectorAll(selector)).some(el => links ? !!el.getAttribute('href')?.trim() : !!el.innerText?.trim())''',
+        page.wait_for_function('''({selector, links}) => Array.from(document.querySelectorAll(selector)).some(el => {
+ if (!links) return !!el.innerText?.trim();
+ const href = el.getAttribute('href')?.trim();
+ if (!href || href.startsWith('#')) return false;
+ try { const url = new URL(href, location.href);
+  return url.origin === location.origin && url.pathname === '/viewer' && ['cid','bookCode','sortno'].every(key => !!url.searchParams.get(key));
+ } catch { return false; } })''',
                                arg={'selector': selector, 'links': selector != CONTENT_SELECTOR}, timeout=remaining())
     except PlaywrightTimeout as exc:
         raise CrawlError('empty_content', '대상 요소는 있지만 유효한 링크 또는 본문이 없습니다.') from exc
 
 
 def extract_episodes(page):
-    data = page.locator(EPISODE_SELECTOR).evaluate_all('''els => els.flatMap(el => Array.from(el.querySelectorAll('.episode-items a[href]')).map(a => ({title: el.querySelector('.book-subtitle')?.textContent.trim() || a.textContent.trim(), link: a.getAttribute('href')})))''')
+    data = page.locator(EPISODE_LINK_SELECTOR).evaluate_all(
+        '''(anchors, titleSelector) => anchors.map(anchor => {
+            const episode = anchor.closest('.episode-list');
+            // Search outward while the box holds only this link, so titles are not shared.
+            let box = anchor;
+            while (box !== episode && !box.querySelector(titleSelector)
+                    && box.parentElement?.querySelectorAll('a[data-cid]').length === 1) box = box.parentElement;
+            const title = box.querySelector(titleSelector);
+            return { title: title?.textContent?.trim() || anchor.textContent?.trim() || '',
+                link: anchor.getAttribute('href'), cid: anchor.getAttribute('data-cid') };
+        })''', TITLE_SELECTOR)
     seen, episodes = set(), []
     for row in data:
-        if not row['link'] or not row['link'].strip():
+        href = (row.get('link') or '').strip()
+        if not href or href.startswith('#') or not (row.get('cid') or '').strip():
             continue
         try:
-            link = urldefrag(urljoin(page.url, row['link']))[0]
-            if origin(link) != origin(page.url):
+            link = urldefrag(urljoin(page.url, href))[0]
+            parsed = urlsplit(link)
+            if origin(link) != origin(page.url) or parsed.path != '/viewer':
                 continue
             validate_url(link)
+            # Inspect parameter names without decoding or rewriting the original CID.
+            keys = {part.partition('=')[0] for part in parsed.query.split('&') if part.partition('=')[1] and part.partition('=')[2]}
+            if not {'cid', 'bookCode', 'sortno'}.issubset(keys):
+                continue
+            if link == urldefrag(page.url)[0] or link in seen:
+                continue
         except (ValueError, CrawlError):
-            continue
-        if link in seen:
             continue
         seen.add(link)
         episodes.append({'title': row['title'], 'link': link})
+        log.debug('회차 발견: %s', row['title'])
+    log.info('DOM 링크 %d개 / 유효 회차 %d개', len(data), len(episodes))
     return episodes
 
 
@@ -249,7 +274,7 @@ def crawl_rows(url):
                                 check_status(restricted[0])
                         if origin(page.url) != origin(url):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
-                    visit(url, EPISODE_SELECTOR + ' ' + LINK_SELECTOR)
+                    visit(url, EPISODE_LINK_SELECTOR)
                     episodes = extract_episodes(page)
                     if not episodes:
                         raise CrawlError('empty_content', '허용된 회차 링크가 없습니다.')
