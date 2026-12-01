@@ -874,6 +874,7 @@ function readScreen(work, episode) {
   };
   store('last:' + work.id, episode.id);
   store('readAt:' + work.id, Date.now());
+  libraryChanged(); // so the other devices hear where this one is
 
   const panel = settingsPanel();
   const gear = button('⚙\uFE0E', () => {
@@ -1330,6 +1331,16 @@ const localLibrary = {
   }),
 };
 
+// Where each work was last read lives in this device's own storage; sync carries it between devices.
+const localProgress = {
+  read: async () => Object.fromEntries((await allWorks())
+    .map(w => [w.id, { last: load('last:' + w.id, null), at: load('readAt:' + w.id, 0) }])
+    .filter(([, p]) => p.last && p.at)),
+  apply: async map => {
+    for (const [id, p] of Object.entries(map)) { store('last:' + id, p.last); store('readAt:' + id, p.at); }
+  },
+};
+
 const SYNC_PROBLEMS = {
   offline: '인터넷에 연결되면 올립니다.',
   token: '접속 키가 만료됐거나 삭제됐어요. 새 키로 설정을 다시 해야 해요.',
@@ -1387,6 +1398,7 @@ function syncNow() {
           api: Sync.githubApi(config.token),
           repo: SYNC_REPO,
           local: localLibrary,
+          progress: localProgress,
           state: {
             load: () => syncState('readonly', s => s.get('last')),
             save: value => syncState('readwrite', s => s.put(value, 'last')),
