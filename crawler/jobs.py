@@ -5,7 +5,7 @@ import os
 import sqlite3
 import threading
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -43,6 +43,11 @@ def query(url, sql, parameters=()):
         raise
     finally:
         db.close()
+
+
+def listing_order(url):
+    value = parse_qs(urlsplit(url).query).get('sortno', [''])[0]
+    return int(value) if value.isdecimal() else None
 
 
 class Manager:
@@ -166,7 +171,9 @@ def router(allowed_origins):
                 break
             last = row['id']
             # `key` identifies the episode in the app without handing over a URL that may carry a token.
-            items.append({'key': hashlib.sha256(row['url'].encode()).hexdigest()[:24], 'title': row['title'], 'text': row['content']})
+            # `order` is the listing position. Row ids are not: a rediscovered episode gets a new, higher one.
+            items.append({'key': hashlib.sha256(row['url'].encode()).hexdigest()[:24], 'order': listing_order(row['url']),
+                          'title': row['title'], 'text': row['content']})
         return {'items': items, 'next': last, 'more': len(items) < len(rows)}
 
     return routes

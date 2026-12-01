@@ -364,9 +364,10 @@ async function importCollected(url, workId, title) {
     const work = workId ? await getWork(workId)
       : { id: newId(), title, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
     if (!work) throw new Error('선택한 작품이 없습니다.');
-    const fresh = newCollected(work.episodes, items, Date.now());
-    if (fresh.length) await saveWork({ ...work, episodes: [...work.episodes, ...fresh] });
-    return { count: fresh.length, workId: fresh.length || workId ? work.id : null };
+    const episodes = newCollected(work.episodes, items, Date.now());
+    const count = episodes.length - work.episodes.length;
+    if (count) await saveWork({ ...work, episodes });
+    return { count, workId: count || workId ? work.id : null };
   });
 }
 
