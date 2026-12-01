@@ -543,13 +543,13 @@ def test_anti_bot_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeyp
 def test_random_pause_before_each_episode(tmp_path, monkeypatch, request_delay):
     monkeypatch.setattr(collector, 'PACE_SECONDS', PACE)
     monkeypatch.setattr(crawler, 'REQUEST_DELAY', request_delay)
-    ranges, values = [], iter([5.0, 17.5, 30.0])
+    ranges, values = [], iter([5.0, 12.5, 20.0])
     monkeypatch.setattr(collector.random, 'uniform', lambda low, high: ranges.append((low, high)) or next(values))
     waits = []
     run(tmp_path, FakeSource(episodes(3)), wait=waits.append)
-    assert ranges == [(5, 30)] * 3
+    assert ranges == [(5, 20)] * 3
     # navigate() adds REQUEST_DELAY itself, so the two together equal the drawn pause.
-    assert waits == [value - request_delay for value in (5.0, 17.5, 30.0)]
+    assert waits == [value - request_delay for value in (5.0, 12.5, 20.0)]
 
 
 def test_stop_during_the_pause_requests_nothing_more(tmp_path, monkeypatch):
