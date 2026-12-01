@@ -17,10 +17,16 @@ from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeo
 EPISODE_SELECTOR = '.book-chapter-content .book-episode-box .episode-list'
 TITLE_SELECTOR = '.book-subtitle'
 LINK_SELECTOR = '.episode-items a[href][data-cid]'
+LINK_TITLE_SELECTOR = '.chapter-tt'
+SCROLL_WAIT_SECONDS = 4.0
+MAX_SCROLLS = 100
 EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
 CONTENT_SELECTOR = '.view-scroll ol.text-wrap.no-print font'
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
 TIMEOUT = 10_000
+SETTLE_SECONDS = 1.0
+TRANSIENT_STATUSES = (408, 500, 502, 503, 504)
+ANTI_BOT_PATHS = ('/defender',)  # Primary's J-Defender screen, seen on 2026-12-01
 MAX_PAGES = max(1, min(20, int(os.getenv("CRAWLER_MAX_PAGES", "20"))))
 OPERATION_TIMEOUT = 300
 MAX_CHARS = 500_000
@@ -29,9 +35,10 @@ log = logging.getLogger('crawler')
 
 
 class CrawlError(Exception):
-    def __init__(self, code, message, rows=None):
+    def __init__(self, code, message, rows=None, transient=False):
         super().__init__(message)
         self.code = code
+        self.transient = transient
         self.rows = rows or []
 
 
@@ -153,7 +160,7 @@ def check_status(status):
     if status in (401, 403, 429, 451):
         raise CrawlError('access_denied', f'수집 제한 응답: HTTP {status}')
     if status >= 400:
-        raise CrawlError('http_error', f'HTTP {status}')
+        raise CrawlError('http_error', f'HTTP {status}', transient=status in TRANSIENT_STATUSES)
 
 
 def navigate(page, url, selector, deadline):
@@ -165,9 +172,9 @@ def navigate(page, url, selector, deadline):
     try:
         response = page.goto(url, wait_until='domcontentloaded', timeout=remaining())
     except PlaywrightError as exc:
-        raise CrawlError('navigation_error', '페이지 이동 실패 또는 제한 시간 초과') from exc
+        raise CrawlError('navigation_error', '페이지 이동 실패 또는 제한 시간 초과', transient=True) from exc
     if response is None:
-        raise CrawlError('navigation_error', '페이지 응답이 없습니다.')
+        raise CrawlError('navigation_error', '페이지 응답이 없습니다.', transient=True)
     check_status(response.status)
     validate_url(page.url)
     try:
@@ -185,20 +192,80 @@ def navigate(page, url, selector, deadline):
                                arg={'selector': selector, 'links': selector != CONTENT_SELECTOR}, timeout=remaining())
     except PlaywrightTimeout as exc:
         raise CrawlError('empty_content', '대상 요소는 있지만 유효한 링크 또는 본문이 없습니다.') from exc
+    wait_until_settled(page, selector, deadline)
+
+
+def wait_until_settled(page, selector, deadline):
+    """Wait until dynamically rendered matches stop changing, so partial results are not read."""
+    state, since = None, time.monotonic()
+    try:
+        while True:
+            current = page.locator(selector).evaluate_all(
+                'els => els.length + ":" + els.reduce((n, el) => n + el.textContent.length, 0)')
+            now = time.monotonic()
+            if current != state:
+                state, since = current, now
+            elif now - since >= SETTLE_SECONDS:
+                return
+            if now >= deadline:
+                raise CrawlError('operation_timeout', '수집 제한 시간을 초과했습니다.')
+            page.wait_for_timeout(100)
+    except PlaywrightError as exc:
+        raise CrawlError('navigation_error', '페이지가 안정되기 전에 변경되었습니다.', transient=True) from exc
+
+
+def anti_bot_error(page):
+    if urlsplit(page.url).path.rstrip('/') in ANTI_BOT_PATHS:
+        return CrawlError('anti_bot', '사이트의 부정 이용 감지 화면입니다. 이 사이트의 수집을 중단하세요.')
+    return None
+
+
+def restriction_signal(page, address):
+    """Describe a generic sign of an access wall, or return None."""
+    try:
+        current = urlsplit(page.url)
+        if current.scheme == 'https' and current.path != urlsplit(address).path:
+            return '다른 경로로 이동'
+        if page.locator('input[type=password]:visible').count() > 0:
+            return '비밀번호 입력란'
+    except PlaywrightError:
+        pass
+    return None
+
+
+def load_lazy_episodes(page, deadline):
+    """Scroll the listing until no more episode links appear (seen on the real page: 25 per scroll)."""
+    links = page.locator(EPISODE_LINK_SELECTOR)
+    try:
+        for _ in range(MAX_SCROLLS):
+            if time.monotonic() >= deadline:
+                raise CrawlError('operation_timeout', '회차 목록을 끝까지 불러오기 전에 제한 시간을 초과했습니다.')
+            count = links.count()
+            page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+            wait_end = time.monotonic() + SCROLL_WAIT_SECONDS
+            while links.count() <= count and time.monotonic() < wait_end:
+                page.wait_for_timeout(100)
+            if links.count() <= count:
+                return
+            wait_until_settled(page, EPISODE_LINK_SELECTOR, deadline)
+        log.warning('스크롤 한도 %d회에 도달했습니다. 목록이 더 있을 수 있습니다.', MAX_SCROLLS)
+    except PlaywrightError as exc:
+        raise CrawlError('navigation_error', '회차 목록을 불러오는 중 오류가 났습니다.', transient=True) from exc
 
 
 def extract_episodes(page):
     data = page.locator(EPISODE_LINK_SELECTOR).evaluate_all(
-        '''(anchors, titleSelector) => anchors.map(anchor => {
+        '''(anchors, [titleSelector, linkTitleSelector]) => anchors.map(anchor => {
             const episode = anchor.closest('.episode-list');
             // Search outward while the box holds only this link, so titles are not shared.
             let box = anchor;
             while (box !== episode && !box.querySelector(titleSelector)
                     && box.parentElement?.querySelectorAll('a[data-cid]').length === 1) box = box.parentElement;
             const title = box.querySelector(titleSelector);
-            return { title: title?.textContent?.trim() || anchor.textContent?.trim() || '',
+            const own = anchor.querySelector(linkTitleSelector);
+            return { title: title?.textContent?.trim() || own?.textContent?.trim() || anchor.textContent?.trim() || '',
                 link: anchor.getAttribute('href'), cid: anchor.getAttribute('data-cid') };
-        })''', TITLE_SELECTOR)
+        })''', [TITLE_SELECTOR, LINK_TITLE_SELECTOR])
     seen, episodes = set(), []
     for row in data:
         href = (row.get('link') or '').strip()
@@ -219,10 +286,21 @@ def extract_episodes(page):
         except (ValueError, CrawlError):
             continue
         seen.add(link)
-        episodes.append({'title': row['title'], 'link': link})
+        episodes.append({'title': row['title'], 'link': link, 'href': row['link'], 'cid': row['cid']})
         log.debug('회차 발견: %s', row['title'])
     log.info('DOM 링크 %d개 / 유효 회차 %d개', len(data), len(episodes))
     return episodes
+
+
+def oldest_first(episodes):
+    """Reverse a newest-first listing. `sortno` only tells the direction; it is not read as an episode number."""
+    def sort_value(episode):
+        return int(dict(part.partition('=')[::2] for part in urlsplit(episode['link']).query.split('&'))['sortno'])
+    try:
+        newest_first = len(episodes) > 1 and sort_value(episodes[0]) > sort_value(episodes[-1])
+    except (KeyError, ValueError):
+        return episodes
+    return episodes[::-1] if newest_first else episodes
 
 
 def extract_content(page):
@@ -230,18 +308,22 @@ def extract_content(page):
     return '\n'.join(parts)
 
 
-def crawl_rows(url):
-    url = validate_url(url)
-    public_addresses(urlsplit(url).hostname)
-    rows = []
-    deadline = time.monotonic() + OPERATION_TIMEOUT
+@contextmanager
+def browser_session(url, browser_handles_signals=True):
+    """Yield (page, visit, verify) inside the guarded proxy and request filter."""
     try:
         with guarded_proxy() as proxy, sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, proxy={'server': proxy, 'bypass': '<-loopback>'}, args=['--disable-quic', '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'])
+            browser = pw.chromium.launch(headless=True, proxy={'server': proxy, 'bypass': '<-loopback>'}, args=['--disable-quic', '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+                                         handle_sigint=browser_handles_signals, handle_sigterm=browser_handles_signals)
             try:
-                context = browser.new_context(service_workers='block', accept_downloads=False)
+                context_options = {'service_workers': 'block', 'accept_downloads': False}
+                user_agent = os.getenv('CRAWLER_USER_AGENT', '').strip()
+                if user_agent:
+                    context_options['user_agent'] = user_agent
+                context = browser.new_context(**context_options)
                 try:
                     denied = []
+                    blocked_hosts = set()  # data hosts refused by the allowlist; names only, never URLs
                     def guard(route):
                         request = route.request
                         try:
@@ -251,6 +333,8 @@ def crawl_rows(url):
                         except CrawlError:
                             if request.is_navigation_request():
                                 denied.append(request.url)
+                            elif request.resource_type in ('xhr', 'fetch'):
+                                blocked_hosts.add(urlsplit(request.url).hostname or '?')
                             route.abort()
                             return
                         if request.resource_type in ('image', 'media', 'font'):
@@ -262,43 +346,72 @@ def crawl_rows(url):
                     page = context.new_page()
                     restricted = []
                     page.on('response', lambda r: restricted.append(r.status) if r.status in (401, 403, 429, 451) and r.request.resource_type in ('document', 'xhr', 'fetch') else None)
-                    def visit(address, selector):
+
+                    def verify():
+                        if denied:
+                            raise CrawlError('destination_denied', '허용되지 않은 페이지 이동이 차단되었습니다.')
+                        if restricted:
+                            check_status(restricted[0])
+
+                    def visit(address, selector, deadline):
                         denied.clear()
                         restricted.clear()
+                        wall = lambda sign: CrawlError('access_denied', f'인증 요구 또는 접근 제한 페이지로 보입니다. (징후: {sign})')
                         try:
                             navigate(page, address, selector, deadline)
+                        except CrawlError as exc:
+                            if exc.code in ('selector_timeout', 'empty_content'):
+                                if blocked_by_site := anti_bot_error(page):
+                                    raise blocked_by_site from exc
+                                if sign := restriction_signal(page, address):
+                                    raise wall(sign) from exc
+                                if blocked_hosts:
+                                    raise CrawlError(exc.code, f'{exc} (허용 목록에 없어 차단한 데이터 호스트: {", ".join(sorted(blocked_hosts))})') from exc
+                            raise
                         finally:
-                            if denied:
-                                raise CrawlError('destination_denied', '허용되지 않은 페이지 이동이 차단되었습니다.')
-                            if restricted:
-                                check_status(restricted[0])
+                            verify()
+                        if blocked_by_site := anti_bot_error(page):
+                            raise blocked_by_site
                         if origin(page.url) != origin(url):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
-                    visit(url, EPISODE_LINK_SELECTOR)
-                    episodes = extract_episodes(page)
-                    if not episodes:
-                        raise CrawlError('empty_content', '허용된 회차 링크가 없습니다.')
-                    total = min(len(episodes), MAX_PAGES)
-                    for index, episode in enumerate(episodes[:total], 1):
-                        visit(episode['link'], CONTENT_SELECTOR)
-                        text = extract_content(page)
-                        if not text:
-                            raise CrawlError('empty_content', '회차 본문이 비어 있습니다.')
-                        if len(text) > MAX_CHARS or sum(len(r['text']) for r in rows) + len(text) > MAX_TOTAL_CHARS:
-                            raise CrawlError('size_limit', '본문 크기 제한을 초과했습니다.')
-                        rows.append({**episode, 'text': text})
-                        log.info('[%d/%d] %s: %d자', index, total, episode['title'], len(text))
-                    if len(episodes) > total:
-                        raise CrawlError('page_limit', f'최대 {MAX_PAGES}회차까지만 수집했습니다.')
+                        if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
+                            raise wall('다른 경로로 이동')
+
+                    yield page, visit, verify
                 finally:
                     context.close()
             finally:
                 browser.close()
+    except PlaywrightError as exc:
+        raise CrawlError('browser_error', '브라우저 실행 또는 처리 실패') from exc
+
+
+def crawl_rows(url):
+    url = validate_url(url)
+    public_addresses(urlsplit(url).hostname)
+    rows = []
+    deadline = time.monotonic() + OPERATION_TIMEOUT
+    try:
+        with browser_session(url) as (page, visit, _):
+            visit(url, EPISODE_LINK_SELECTOR, deadline)
+            episodes = extract_episodes(page)
+            if not episodes:
+                raise CrawlError('empty_content', '허용된 회차 링크가 없습니다.')
+            total = min(len(episodes), MAX_PAGES)
+            for index, episode in enumerate(episodes[:total], 1):
+                visit(episode['link'], CONTENT_SELECTOR, deadline)
+                text = extract_content(page)
+                if not text:
+                    raise CrawlError('empty_content', '회차 본문이 비어 있습니다.')
+                if len(text) > MAX_CHARS or sum(len(r['text']) for r in rows) + len(text) > MAX_TOTAL_CHARS:
+                    raise CrawlError('size_limit', '본문 크기 제한을 초과했습니다.')
+                rows.append({**episode, 'text': text})
+                log.info('[%d/%d] %s: %d자', index, total, episode['title'], len(text))
+            if len(episodes) > total:
+                raise CrawlError('page_limit', f'최대 {MAX_PAGES}회차까지만 수집했습니다.')
     except CrawlError as exc:
         exc.rows = rows
         raise
-    except PlaywrightError as exc:
-        raise CrawlError('browser_error', '브라우저 실행 또는 처리 실패', rows) from exc
     return rows
 
 
