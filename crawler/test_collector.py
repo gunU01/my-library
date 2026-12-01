@@ -170,7 +170,8 @@ def test_repeated_crashes_are_bounded(tmp_path):
             run(tmp_path, FakeSource(episodes(1), {link: [SystemExit(9)]}))
     source = FakeSource(episodes(1))
     run(tmp_path, source)
-    assert source.fetched == [] and statuses(tmp_path) == ['FAILED']
+    # Each later run gives the failed episode exactly one more attempt.
+    assert source.fetched == [episodes(1)[0]['link']] and statuses(tmp_path) == ['COMPLETED']
 
 
 @pytest.mark.parametrize('fails', [False, True])
@@ -198,7 +199,7 @@ def test_signals_request_stop(signum):
 
 @pytest.mark.parametrize('body', ['', '  \n ', 'x' * (crawler.MAX_CHARS + 1)])
 def test_invalid_content_is_not_completed(tmp_path, body):
-    result = run(tmp_path, FakeSource(episodes(1), {episodes(1)[0]['link']: [body]}))
+    result = run(tmp_path, FakeSource(episodes(1), {episodes(1)[0]['link']: [body, body]}))
     assert result['failed'] == 1 and result['completed'] == 0
     assert records(tmp_path)[0]['error'] and records(tmp_path)[0]['content'] is None
 
@@ -220,12 +221,12 @@ def test_three_retries_with_backoff_then_failed(tmp_path):
     source = FakeSource(episodes(1), {link: [network_error() for _ in range(9)]})
     delays = []
     run(tmp_path, source, wait=delays.append)
-    assert len(source.fetched) == 4 and delays == [2, 4, 8]
+    assert len(source.fetched) == 5 and delays == [2, 4, 8]  # 1 + 3 retries, then one last attempt
     row = records(tmp_path)[0]
     assert row['status'] == 'FAILED' and row['retry_count'] == 3 and 'network failed' in row['error']
     again = FakeSource(episodes(1))
     run(tmp_path, again)
-    assert again.fetched == []
+    assert again.fetched == [link] and statuses(tmp_path) == ['COMPLETED']  # resuming tries it again
 
 
 def test_transient_error_recovers(tmp_path):
@@ -234,11 +235,47 @@ def test_transient_error_recovers(tmp_path):
     assert statuses(tmp_path) == ['COMPLETED'] and records(tmp_path)[0]['retry_count'] == 1
 
 
-def test_permanent_error_is_not_retried(tmp_path):
-    link = episodes(2)[0]['link']
-    source = FakeSource(episodes(2), {link: [crawler.CrawlError('http_error', 'HTTP 404')]})
-    run(tmp_path, source)
-    assert source.fetched.count(link) == 1 and statuses(tmp_path) == ['FAILED', 'COMPLETED']
+def missing(times=1):
+    return [crawler.CrawlError('selector_timeout', 'missing') for _ in range(times)]
+
+
+def test_failed_episode_is_retried_once_after_the_others(tmp_path):
+    first, second = [e['link'] for e in episodes(2)]
+    source = FakeSource(episodes(2), {first: missing()})
+    assert run(tmp_path, source)['reason'] == 'finished'
+    assert source.fetched == [first, second, first] and statuses(tmp_path) == ['COMPLETED', 'COMPLETED']
+    assert records(tmp_path)[0]['error'] is None
+
+
+def test_second_failure_stays_failed(tmp_path):
+    first = episodes(2)[0]['link']
+    source = FakeSource(episodes(2), {first: missing(9)})
+    assert run(tmp_path, source)['reason'] == 'finished'
+    assert source.fetched.count(first) == 2 and statuses(tmp_path) == ['FAILED', 'COMPLETED']
+
+
+def test_failed_episode_is_retried_before_the_limit_is_filled(tmp_path):
+    first, second, third, _ = [e['link'] for e in episodes(4)]
+    source = FakeSource(episodes(4), {first: missing()})
+    result = run(tmp_path, source, limit=3)
+    assert source.fetched == [first, second, third, first]
+    assert result['reason'] == 'limit_reached' and result['completed'] == 3
+
+
+def test_permanent_failure_does_not_stop_the_limit_from_filling(tmp_path):
+    first = episodes(4)[0]['link']
+    source = FakeSource(episodes(4), {first: missing(9)})
+    assert run(tmp_path, source, limit=3)['completed'] == 3
+    assert source.fetched.count(first) == 2
+
+
+def test_broken_old_failures_do_not_trap_a_resume(tmp_path):
+    found = episodes(5)
+    broken = {e['link']: missing(9) for e in found[:3]}
+    assert run(tmp_path, FakeSource(found, broken))['reason'] == 'repeated_failures'
+    source = FakeSource(found, {e['link']: missing(9) for e in found[:3]})
+    assert run(tmp_path, source)['reason'] == 'finished'
+    assert statuses(tmp_path) == ['FAILED'] * 3 + ['COMPLETED'] * 2
 
 
 def test_repeated_failures_stop_the_job(tmp_path):
@@ -284,7 +321,7 @@ def test_status_transience(status, transient):
 def test_export_only_completed_utf8(tmp_path):
     found = episodes(3)
     found[0]['title'] = '1화, "시작"'
-    run(tmp_path, FakeSource(found, {found[0]['link']: ['첫 줄\n둘째 줄'], found[1]['link']: ['']}))
+    run(tmp_path, FakeSource(found, {found[0]['link']: ['첫 줄\n둘째 줄'], found[1]['link']: ['', '']}))
     out_csv, out_jsonl = tmp_path / 'o.csv', tmp_path / 'o.jsonl'
     assert collector.export(tmp_path / 'job.db', out_csv, out_jsonl) == 2
     with out_csv.open(encoding='utf-8-sig', newline='') as file:
