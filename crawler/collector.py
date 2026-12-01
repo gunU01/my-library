@@ -98,6 +98,13 @@ class Store:
             return self.db.execute("UPDATE episodes SET status = 'PENDING', error = NULL WHERE status = 'BLOCKED' "
                                    "AND COALESCE(error, '') NOT LIKE 'anti_bot:%'").rowcount
 
+    def requeue_failed(self, skip):
+        """Put FAILED rows not in `skip` back in the queue and return their ids. BLOCKED rows are never touched."""
+        ids = [row[0] for row in self.db.execute("SELECT id FROM episodes WHERE status = 'FAILED'") if row[0] not in skip]
+        with self.db:
+            self.db.executemany("UPDATE episodes SET status = 'PENDING' WHERE id = ?", [(i,) for i in ids])
+        return ids
+
     def next_pending(self):
         return self.db.execute("SELECT * FROM episodes WHERE status = 'PENDING' ORDER BY id LIMIT 1").fetchone()
 
@@ -209,14 +216,22 @@ def report(store, limit):
 
 def run_tasks(store, source, limit, stop, wait):
     failures = 0
+    retried = set()  # each failed episode gets one more attempt per run, including ones from earlier runs
     while True:
         if stop.is_set():
             return 'interrupted'
-        if store.counts()['completed'] >= limit:
+        counts = store.counts()
+        if counts['completed'] >= limit:
             return 'limit_reached'
         task = store.next_pending()
-        if task is None:
-            return 'finished'
+        # The retry comes after this batch: when nothing is waiting, or the episodes tried so far fill the limit.
+        if task is None or counts['completed'] + counts['failed'] >= limit:
+            if ids := store.requeue_failed(retried):
+                retried.update(ids)
+                event('retry_failed', count=len(ids))
+                continue
+            if task is None:
+                return 'finished'
         task_id = task['id']
         if not task['title']:
             store.set_status(task_id, 'FAILED', '회차 제목이 없습니다.')
@@ -265,7 +280,8 @@ def run_tasks(store, source, limit, stop, wait):
         store.set_status(task_id, 'FAILED', message)
         event('failed', logging.ERROR, id=task_id, error=message)
         report(store, limit)
-        failures += 1
+        if task_id not in retried:  # known failures must not stop a run before it reaches the waiting episodes
+            failures += 1
         if failures >= MAX_CONSECUTIVE_FAILURES:
             return 'repeated_failures'
 
