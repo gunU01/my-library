@@ -1,0 +1,50 @@
+import socket
+from unittest.mock import Mock, patch
+import pytest
+from fastapi.testclient import TestClient
+import crawler
+import server
+
+@pytest.fixture(autouse=True)
+def allowed(monkeypatch):
+    monkeypatch.setenv('CRAWLER_ALLOWED_HOSTS', 'example.com')
+
+@pytest.mark.parametrize('url', ['http://example.com', 'https://localhost', 'https://127.0.0.1', 'https://example.com:444', 'https://u@example.com', 'https://example.com.evil.test'])
+def test_reject_url(url):
+    with pytest.raises(crawler.CrawlError):
+        crawler.validate_url(url)
+
+def test_public_dns():
+    with patch('crawler.socket.getaddrinfo', return_value=[(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('169.254.169.254', 443))]):
+        with pytest.raises(crawler.CrawlError):
+            crawler.public_addresses('example.com')
+
+def test_links():
+    page = Mock(url='https://example.com/list')
+    page.locator.return_value.evaluate_all.return_value = [
+        {'title':'one','link':'/1#top'}, {'title':'duplicate','link':'/1'},
+        {'title':'two','link':'/2'}, {'title':'outside','link':'https://other.test/3'},
+        {'title':'bad','link':'https://example.com:bad/3'}]
+    assert crawler.extract_episodes(page) == [{'title':'one','link':'https://example.com/1'}, {'title':'two','link':'https://example.com/2'}]
+
+def test_api():
+    client = TestClient(server.app)
+    with patch('server.crawl', return_value=[{'title':'a','text':'b'}]):
+        assert client.post('/crawl', json={'url':'https://example.com'}).json() == {'items':[{'title':'a','text':'b'}]}
+    with patch('server.crawl', side_effect=crawler.CrawlError('selector_timeout','missing',[{'title':'a','text':'b','link':'https://example.com/1'}])):
+        result = client.post('/crawl', json={'url':'https://example.com'}).json()
+        assert result['items'] == [{'title':'a','text':'b'}] and result['warning']['code']=='selector_timeout'
+    assert client.post('/crawl', json={'url':'https://localhost'}).status_code == 403
+
+@pytest.mark.parametrize('status', [401,403,429,451])
+def test_denied_status(status):
+    with pytest.raises(crawler.CrawlError) as exc:
+        crawler.check_status(status)
+    assert exc.value.code == 'access_denied'
+
+def test_csv(tmp_path):
+    file = tmp_path/'result.csv'
+    crawler.save_csv([{'title':'a','link':'https://example.com/1','text':'first\nsecond'}], file)
+    import csv
+    with file.open(encoding='utf-8-sig') as f:
+        assert list(csv.DictReader(f))[0]['content'] == 'first\nsecond'
