@@ -142,17 +142,23 @@ function isBackup(data) {
 
 // Episodes from the local collector get an id made from their source, so importing again, or
 // importing on a second device and syncing, never adds the same episode twice. Existing ones
-// are left as they are because the reader may have edited them.
+// are left as they are because the reader may have edited them. Returns the whole new list: a
+// missing episode goes next to its neighbors in listing order (`order`), not at the end.
 function newCollected(episodes, items, added) {
-  const have = new Set(episodes.map(e => e.id));
-  const fresh = [];
-  for (const item of items) {
-    const id = 'crawl-' + item.key;
-    if (have.has(id)) continue;
-    have.add(id);
-    fresh.push({ id, added, title: item.title, text: item.text });
-  }
-  return fresh;
+  const result = [...episodes];
+  const sorted = [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const position = item => result.findIndex(e => e.id === 'crawl-' + item.key);
+  sorted.forEach((item, i) => {
+    if (position(item) >= 0) return;
+    let at = -1;
+    for (let j = i - 1; at < 0 && j >= 0; j--) {
+      const before = position(sorted[j]);
+      if (before >= 0) at = before + 1;
+    }
+    for (let j = i + 1; at < 0 && j < sorted.length; j++) at = position(sorted[j]);
+    result.splice(at < 0 ? result.length : at, 0, { id: 'crawl-' + item.key, added, title: item.title, text: item.text });
+  });
+  return result;
 }
 
 if (typeof module !== 'undefined') module.exports = { newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
