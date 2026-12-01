@@ -254,6 +254,13 @@ async function importByUrl(address, done) {
   if (url.protocol !== 'https:') return alert('https 주소만 입력할 수 있습니다.');
   let item;
   try {
+    // Opened from the local import server (crawler/server.py), the server does the fetching.
+    if (['localhost', '127.0.0.1'].includes(location.hostname)) {
+      const response = await fetch('/api/import?url=' + encodeURIComponent(url.href), { cache: 'no-store', signal: AbortSignal.timeout(30000) });
+      const data = await response.json();
+      if (!response.ok) return alert(`가져오지 못했습니다. ${data.detail}`);
+      return keepImported(data, done);
+    }
     const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store', signal: AbortSignal.timeout(20000) });
     if (!response.ok) return alert(`가져오지 못했습니다. (HTTP ${response.status})`);
     const type = response.headers.get('content-type') ?? '';
@@ -264,6 +271,10 @@ async function importByUrl(address, done) {
     return alert('가져오지 못했습니다. 그 사이트가 다른 앱의 읽기를 허용하지 않거나 연결에 문제가 있습니다. 글을 복사해 붙여넣거나 TXT 파일로 추가하세요.');
   }
   if (!item.text) return alert('페이지에서 글을 찾지 못했습니다.');
+  return keepImported(item, done);
+}
+
+async function keepImported(item, done) {
   try {
     const inbox = await caches.open('shared-inbox');
     await inbox.put(`shared/${Date.now()}-000`, new Response(JSON.stringify(item)));
