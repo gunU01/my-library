@@ -26,7 +26,6 @@ REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2")
 TIMEOUT = 10_000
 SETTLE_SECONDS = 1.0
 TRANSIENT_STATUSES = (408, 500, 502, 503, 504)
-ANTI_BOT_PATHS = ('/defender',)  # Joara's J-Defender screen, seen on 2026-12-01
 MAX_PAGES = max(1, min(20, int(os.getenv("CRAWLER_MAX_PAGES", "20"))))
 OPERATION_TIMEOUT = 300
 MAX_CHARS = 500_000
@@ -214,12 +213,6 @@ def wait_until_settled(page, selector, deadline):
         raise CrawlError('navigation_error', '페이지가 안정되기 전에 변경되었습니다.', transient=True) from exc
 
 
-def anti_bot_error(page):
-    if urlsplit(page.url).path.rstrip('/') in ANTI_BOT_PATHS:
-        return CrawlError('anti_bot', '사이트의 부정 이용 감지 화면입니다. 이 사이트의 수집을 중단하세요.')
-    return None
-
-
 def restriction_signal(page, address):
     """Describe a generic sign of an access wall, or return None."""
     try:
@@ -361,8 +354,6 @@ def browser_session(url, browser_handles_signals=True):
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
                             if exc.code in ('selector_timeout', 'empty_content'):
-                                if blocked_by_site := anti_bot_error(page):
-                                    raise blocked_by_site from exc
                                 if sign := restriction_signal(page, address):
                                     raise wall(sign) from exc
                                 if blocked_hosts:
@@ -370,8 +361,6 @@ def browser_session(url, browser_handles_signals=True):
                             raise
                         finally:
                             verify()
-                        if blocked_by_site := anti_bot_error(page):
-                            raise blocked_by_site
                         if origin(page.url) != origin(url):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
                         if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
