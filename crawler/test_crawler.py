@@ -21,11 +21,14 @@ def test_public_dns():
 
 def test_links():
     page = Mock(url='https://example.com/list')
+    query = lambda n: f'/viewer?cid=c{n}&bookCode=b&sortno={n}'
+    row = lambda title, link, cid='c': {'title':title, 'link':link, 'cid':cid}
     page.locator.return_value.evaluate_all.return_value = [
-        {'title':'one','link':'/1#top'}, {'title':'duplicate','link':'/1'},
-        {'title':'two','link':'/2'}, {'title':'outside','link':'https://other.test/3'},
-        {'title':'bad','link':'https://example.com:bad/3'}]
-    assert crawler.extract_episodes(page) == [{'title':'one','link':'https://example.com/1'}, {'title':'two','link':'https://example.com/2'}]
+        row('one', query(1) + '#top'), row('duplicate', query(1)), row('two', query(2)),
+        row('no cid', query(3), ''), row('hash', '#'), row('outside', 'https://other.test' + query(4)),
+        row('not viewer', '/5?cid=c&bookCode=b&sortno=5'), row('missing sortno', '/viewer?cid=c&bookCode=b'),
+        row('empty cid param', '/viewer?cid=&bookCode=b&sortno=6'), row('bad', 'https://example.com:bad' + query(7))]
+    assert crawler.extract_episodes(page) == [{'title':'one','link':'https://example.com' + query(1)}, {'title':'two','link':'https://example.com' + query(2)}]
 
 def test_api():
     client = TestClient(server.app)
