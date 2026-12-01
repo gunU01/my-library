@@ -342,7 +342,7 @@ async function collectorRequest(action, body) {
       signal: AbortSignal.timeout(30000), cache: 'no-store', credentials: 'omit'
     });
   } catch {
-    throw new Error('이 컴퓨터의 수집 서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인하세요.');
+    throw Object.assign(new Error('이 컴퓨터의 수집 서버에 연결할 수 없습니다. 서버가 켜져 있는지 확인하세요.'), { offline: true });
   }
   const data = await response.json().catch(() => null);
   if (response.status === 404) throw new Error('수집 서버가 예전 버전입니다. 서버를 다시 시작하세요.');
@@ -387,7 +387,7 @@ async function collectScreen() {
   const bar = h('progress', { max: 100, value: 0, hidden: true, ariaLabel: '수집 진행률' });
   const message = h('p', { className: 'hint', role: 'status' });
   const detail = h('p', { className: 'hint' });
-  let timer = 0, blocked = 0, busy = false;
+  let timer = 0, blocked = 0, busy = false, latest = 0;
 
   const address = () => url.value.trim();
   const show = data => {
@@ -411,13 +411,17 @@ async function collectScreen() {
   };
   const refresh = async () => {
     clearTimeout(timer);
+    const turn = ++latest; // an answer that arrives after a newer request or a new address is dropped
     if (!address()) return;
     let again = false;
     try {
       const data = await collectorRequest('status', { url: address() });
+      if (turn !== latest) return;
       show(data);
       again = data.active;
     } catch (error) {
+      if (turn !== latest) return;
+      again = Boolean(error.offline); // keep checking until the server is back
       message.textContent = error.message;
       detail.textContent = '';
       start.disabled = false;
@@ -470,6 +474,8 @@ async function collectScreen() {
     bar.hidden = unblock.hidden = true;
     start.disabled = false;
     stop.disabled = true;
+    latest++;
+    if (address().startsWith('https://')) timer = setTimeout(() => { if (message.isConnected) refresh(); }, 700);
   };
   limit.oninput = () => remember({ limit: limit.value.trim() });
   name.oninput = () => remember({ name: name.value });
@@ -481,7 +487,7 @@ async function collectScreen() {
     h('p', { className: 'hint', textContent: '이 컴퓨터에서 켠 수집 서버가 필요합니다. 휴대전화에서는 쓸 수 없습니다. 수집과 저장이 허락된 글에만 사용하세요.' }),
     h('label', { htmlFor: 'collect-url', textContent: '작품 페이지 주소' }), url,
     h('label', { htmlFor: 'collect-limit', textContent: '수집 제한 (최대 1000, 처음에는 3으로 시험하세요)' }), limit,
-    h('div', { className: 'row' }, start, stop, button('상태 확인', guarded(refresh))),
+    h('div', { className: 'row' }, start, stop),
     bar, message, detail, unblock,
     h('label', { htmlFor: 'collect-work', textContent: '넣을 작품' }), target, nameRow,
     h('div', { className: 'row' }, importButton),
