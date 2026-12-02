@@ -223,6 +223,19 @@ def wait_until_settled(page, selector, deadline):
         raise CrawlError('navigation_error', '페이지가 안정되기 전에 변경되었습니다.', transient=True) from exc
 
 
+LOGIN_WALL_TEXT = ('로그인 후 이용하시기 바랍니다', '로그인을 해주세요')
+LOGIN_REQUIRED = '로그인이 필요한 작품입니다(성인 작품 등). crawler 폴더에서 .venv/bin/python login.py 로 로그인한 뒤 서버를 다시 시작하세요.'
+
+
+def login_wall(page):
+    """True when the page asks the reader to log in, as primary does for adult works."""
+    try:
+        text = page.evaluate('document.body.innerText')
+    except PlaywrightError:
+        return False
+    return any(sign in text for sign in LOGIN_WALL_TEXT)
+
+
 def restriction_signal(page, address):
     """Describe a generic sign of an access wall, or return None."""
     try:
@@ -378,6 +391,8 @@ def browser_session(url, browser_handles_signals=True):
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
                             if exc.code in ('selector_timeout', 'empty_content'):
+                                if login_wall(page):
+                                    raise CrawlError('login_required', LOGIN_REQUIRED) from exc
                                 if sign := restriction_signal(page, address):
                                     raise wall(sign) from exc
                                 if blocked_hosts:
