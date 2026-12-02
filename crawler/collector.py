@@ -30,7 +30,7 @@ PACE_SECONDS = (5, 20)  # random pause before each episode request
 MAX_CONSECUTIVE_FAILURES = 3
 VISIT_TIMEOUT = 60
 LISTING_TIMEOUT = 240  # scrolling a lazy list takes longer than one visit
-RESTRICTIONS = ('access_denied', 'destination_denied', 'anti_bot')
+RESTRICTIONS = ('access_denied', 'destination_denied', 'anti_bot', 'captcha_required')
 STATUSES = ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'BLOCKED')
 EXPORT_FIELDS = ('id', 'cid', 'title', 'url', 'href', 'content', 'collected_at')
 log = logging.getLogger('collector')
@@ -102,9 +102,10 @@ class Store:
 
     def unblock(self):
         with self.db:
-            # An anti-bot screen is not something to retry past, so those rows stay blocked.
+            # An anti-bot or captcha screen is not something to retry past, so those rows stay blocked.
             return self.db.execute("UPDATE episodes SET status = 'PENDING', error = NULL WHERE status = 'BLOCKED' "
-                                   "AND COALESCE(error, '') NOT LIKE 'anti_bot:%'").rowcount
+                                   "AND COALESCE(error, '') NOT LIKE 'anti_bot:%' "
+                                   "AND COALESCE(error, '') NOT LIKE 'captcha_required:%'").rowcount
 
     def info_known(self):
         return self.db.execute('SELECT 1 FROM info').fetchone() is not None
