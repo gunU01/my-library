@@ -279,14 +279,17 @@ async function importCollected(url, workId, title) {
   } while (page.more);
   if (!items.length) return { count: 0 };
   return locked(async () => {
+    // A new work is named by the reader, or else by the title on the work's page.
+    const name = title || info?.title || '';
+    if (!workId && !name) throw new Error('새 작품 이름을 입력하세요. 작품 페이지에서 제목을 가져오지 못했습니다.');
     const work = workId ? await getWork(workId)
-      : { id: newId(), title, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
+      : { id: newId(), title: name, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
     if (!work) throw new Error('선택한 작품이 없습니다.');
     const episodes = newCollected(work.episodes, items, Date.now());
     const count = episodes.length - work.episodes.length;
-    const patch = missingInfo(work, info);
+    const patch = missingInfo(work, info, GENRES);
     if (count || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
-    return { count, workId: count || workId ? work.id : null };
+    return { count, workId: count || workId ? work.id : null, title: work.title };
   });
 }
 
@@ -298,7 +301,7 @@ async function collectScreen() {
 
   const url = field('collect-url', { inputMode: 'url', placeholder: '작품 페이지 주소 (https://...)', value: form.url ?? '' });
   const limit = field('collect-limit', { inputMode: 'numeric', value: form.limit ?? '3' });
-  const name = field('collect-name', { placeholder: '새 작품 이름', value: form.name ?? '' });
+  const name = field('collect-name', { placeholder: '새 작품 이름 (비우면 작품 페이지의 제목)', value: form.name ?? '' });
   const target = h('select', { id: 'collect-work' }, h('option', { value: '', textContent: '새 작품 만들기' }),
     ...works.map(w => h('option', { value: w.id, textContent: w.title })));
   target.value = works.some(w => w.id === form.workId) ? form.workId : '';
@@ -334,7 +337,6 @@ async function collectScreen() {
   // Saved in batches of ten and once more when the job ends, so a synced library is not written for every episode.
   const importNew = async data => {
     if (!auto.checked || importing || !(data.completed - sent >= 10 || (!data.active && data.completed !== sent))) return;
-    if (!target.value && !name.value.trim()) return stopAuto('새 작품 이름을 입력하세요.');
     const asked = address(), workId = target.value, title = name.value.trim();
     importing = true;
     try {
@@ -342,7 +344,7 @@ async function collectScreen() {
       if (asked !== address()) return;
       sent = data.completed;
       if (!workId && result.workId) { // the new work now exists: keep adding to it
-        target.append(h('option', { value: result.workId, textContent: title }));
+        target.append(h('option', { value: result.workId, textContent: result.title }));
         target.value = result.workId;
         nameRow.hidden = true;
         remember({ workId: result.workId });
@@ -402,7 +404,6 @@ async function collectScreen() {
   unblock.hidden = true;
   const importButton = button('완료한 회차를 서재에 넣기', guarded(async () => {
     const workId = target.value;
-    if (!workId && !name.value.trim()) return toast('새 작품 이름을 입력하세요.');
     importButton.disabled = true;
     try {
       const result = await importCollected(address(), workId, name.value.trim());
@@ -432,7 +433,6 @@ async function collectScreen() {
     if (address().startsWith('https://')) timer = setTimeout(() => { if (message.isConnected) refresh(); }, 700);
   };
   auto.onchange = () => {
-    if (auto.checked && !target.value && !name.value.trim()) { auto.checked = false; return toast('새 작품 이름을 입력하세요.'); }
     remember({ auto: auto.checked });
     if (auto.checked) refresh();
   };
