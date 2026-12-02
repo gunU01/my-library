@@ -240,7 +240,9 @@ def wait_until_settled(page, selector, deadline):
 
 
 LOGIN_WALL_TEXT = ('로그인 후 이용하시기 바랍니다', '로그인을 해주세요')
-LOGIN_REQUIRED = '로그인이 필요한 작품입니다(성인 작품 등). crawler 폴더에서 .venv/bin/python login.py 로 로그인한 뒤 서버를 다시 시작하세요.'
+SESSION_MISSING = '로그인이 필요한 작품입니다(성인 작품 등). 저장된 로그인이 없습니다. crawler 폴더에서 .venv/bin/python login.py 로 로그인한 뒤 서버를 다시 시작하세요.'
+SESSION_EXPIRED = '저장된 로그인이 만료되었습니다. crawler 폴더에서 .venv/bin/python login.py 로 다시 로그인한 뒤 서버를 다시 시작하세요.'
+LOGIN_REQUIRED = SESSION_MISSING
 
 
 def login_wall(page):

@@ -243,6 +243,7 @@ const CRAWLER_API_URL = (globalThis.CRAWLER_API_URL ?? 'http://127.0.0.1:8000').
 // The server reports "code: message". These codes get a plain explanation; null keeps the server's own message.
 const COLLECT_ERRORS = {
   login_required: null,
+  session_expired: null,
   captcha_required: null,
   selector_timeout: '회차 목록이나 본문을 찾지 못했습니다. 작품 페이지 주소가 맞는지 확인하세요. 사이트 구조가 바뀌었을 수도 있습니다.',
   empty_content: '회차 목록이나 본문이 비어 있습니다. 작품 페이지 주소가 맞는지 확인하세요.',
@@ -261,6 +262,7 @@ const COLLECT_REASONS = {
   limit_reached: '정한 수만큼 수집했습니다.',
   interrupted: '중단했습니다. 시작을 누르면 이어받습니다.',
   blocked: '접근 제한이 감지되어 멈췄습니다.',
+  session_expired: '저장된 로그인이 만료되어 멈췄습니다.',
   repeated_failures: '연속으로 실패해 멈췄습니다.',
   discovery_failed: '회차 목록을 찾지 못했습니다.',
   browser_error: '수집용 브라우저에서 오류가 났습니다.',

@@ -185,17 +185,27 @@ def browser_source(url):
         crawler.browser_session(url, browser_handles_signals=False, logged_in=logged_in))
     with ExitStack() as stack:
         current = list(open_session(False))  # [page, visit, verify]
+        account = []  # filled once the account is in use
+
+        def visit(address, selector):
+            try:
+                current[1](address, selector, time.monotonic() + VISIT_TIMEOUT)
+            except CrawlError as exc:
+                if exc.code != 'login_required':
+                    raise
+                if account:  # the wall is still there with the account: the login is stale
+                    raise CrawlError('session_expired', crawler.SESSION_EXPIRED) from exc
+                # Only a work that asks for a login is opened with the account, and only if one was saved.
+                if not crawler.SESSION_FILE.is_file():
+                    raise CrawlError('login_required', crawler.SESSION_MISSING) from exc
+                event('login_used', logging.INFO)
+                current[:] = open_session(True)
+                account.append(True)
+                visit(address, selector)
+
         class Source:
             def discover(self):
-                try:
-                    current[1](url, crawler.EPISODE_LINK_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
-                except CrawlError as exc:
-                    # Only a work that asks for a login is opened with the account, and only if one was saved.
-                    if exc.code != 'login_required' or not crawler.SESSION_FILE.is_file():
-                        raise
-                    event('login_used', logging.INFO)
-                    current[:] = open_session(True)
-                    current[1](url, crawler.EPISODE_LINK_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
+                visit(url, crawler.EPISODE_LINK_SELECTOR)
                 crawler.load_lazy_episodes(current[0], time.monotonic() + LISTING_TIMEOUT)
                 found = crawler.oldest_first(crawler.extract_episodes(current[0]))
                 current[2]()
@@ -205,7 +215,7 @@ def browser_source(url):
                 return crawler.extract_book_info(current[0])  # the work page is still open after discover()
 
             def fetch(self, link):
-                current[1](link, crawler.CONTENT_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
+                visit(link, crawler.CONTENT_SELECTOR)
                 text = crawler.extract_content(current[0])
                 current[2]()
                 return text
@@ -317,6 +327,12 @@ def run_tasks(store, source, limit, stop, wait):
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
                 return 'blocked'
+            if code == 'session_expired':
+                # Every further page would show the login wall again, so stop with the episode still waiting.
+                store.set_status(task_id, 'PENDING', message)
+                event('session_expired', logging.ERROR, id=task_id)
+                report(store, limit)
+                return 'session_expired'
             delay = retry_delay(task['retry_count'], getattr(exc, 'retry_after', None)) if getattr(exc, 'transient', False) else None
             if delay is not None and task['retry_count'] < MAX_RETRIES:
                 store.set_status(task_id, 'PENDING', message, retry=True)
