@@ -202,7 +202,7 @@ function workRow(w) {
       coverImage(w),
       h('span', { className: 'about' },
         h('strong', { textContent: w.title }),
-        h('small', { textContent: w.author || w.platform || w.genre || '' }),
+        h('small', { textContent: w.author || w.platform || genresOf(w).join(', ') }),
         h('small', { textContent: readAt ? readAgo(readAt, Date.now()) : '읽기 전' }))),
     target ? h('a', { className: 'resume', href: `#/read/${w.id}/${target.id}` },
       h('b', { textContent: last ? '이어보기 ›' : '첫화보기 ›' }),
@@ -483,7 +483,7 @@ async function libraryScreen() {
   const readAt = w => load('readAt:' + w.id, 0);
   const all = await allWorks();
   const genre = GENRES.includes(settings.genre) ? settings.genre : '';
-  const works = all.filter(w => !genre || w.genre === genre)
+  const works = all.filter(w => !genre || genresOf(w).includes(genre))
     .sort((a, b) => readAt(b) - readAt(a) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
   const genreTabs = h('nav', { className: 'genres', ariaLabel: '장르' }, ...['', ...GENRES].map(name => {
     const tab = button(name || '전체', () => { setSetting({ genre: name }); render(); }, 'genre');
@@ -527,18 +527,15 @@ async function workForm(work) {
   const intro = h('textarea', { id: 'intro', className: 'intro', value: work?.intro ?? '', placeholder: '줄거리를 적어주세요.' });
   const keywords = h('input', { type: 'text', id: 'keywords', value: work?.keywords ?? '', placeholder: '쉼표나 #으로 구분 (예: 판타지, 회귀)' });
   // A new work starts in the genre tab the reader came from.
-  let genre = work ? work.genre ?? '' : settings.genre ?? '';
-  const genreButtons = GENRES.map(name => {
-    const b = button(name, () => {
-      genre = genre === name ? '' : name;
-      markGenre();
-      if (KEYWORDS[genre]) { keywordTab = genre; picker2.redraw(); }
-    }, 'choicebox');
-    return b;
-  });
-  const markGenre = () => genreButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === genre));
+  const chosen = new Set(work ? genresOf(work) : settings.genre ? [settings.genre] : []);
+  const genreButtons = GENRES.map(name => button(name, () => {
+    if (chosen.has(name)) chosen.delete(name);
+    else { chosen.add(name); if (KEYWORDS[name]) { keywordTab = name; picker2.redraw(); } }
+    markGenre();
+  }, 'choicebox'));
+  const markGenre = () => genreButtons.forEach(b => b.setAttribute('aria-pressed', chosen.has(b.textContent)));
   markGenre();
-  if (KEYWORDS[genre]) keywordTab = genre;
+  keywordTab = [...chosen].find(g => KEYWORDS[g]) ?? keywordTab;
   const author = h('input', { type: 'text', id: 'author', value: work?.author ?? '', placeholder: '이 작품에 쓴 필명' });
   const addedTags = () => parseTags(keywords.value);
   const picker2 = keywordTable({
@@ -567,7 +564,7 @@ async function workForm(work) {
       picker),
     h('label', { htmlFor: 'title', textContent: '작품명' }), title,
     h('label', { htmlFor: 'author', textContent: '작가명 (필명)' }), author,
-    h('label', { textContent: '장르' }), h('div', { className: 'genrepick' }, ...genreButtons),
+    h('label', { textContent: '장르 (여러 개 선택 가능)' }), h('div', { className: 'genrepick' }, ...genreButtons),
     h('label', { htmlFor: 'intro', textContent: '작품소개 (줄거리)' }), intro,
     h('label', { htmlFor: 'keywords', textContent: '키워드' }), keywords,
     h('details', {}, h('summary', { textContent: '키워드 골라 넣기' }), picker2),
@@ -576,7 +573,7 @@ async function workForm(work) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (!title.value.trim()) return toast('제목을 입력하세요.');
-    const fields = { title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, genre, author: author.value.trim() };
+    const fields = { title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, ...genreFields(GENRES.filter(g => chosen.has(g))), author: author.value.trim() };
     const saved = await locked(async () => {
       const current = work ? await getWork(work.id) ?? work : { id: newId(), episodes: [] };
       const next = { ...current, ...fields };
@@ -614,7 +611,7 @@ function workScreen(work) {
     work.episodes.length ? rows : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
   const infoView = h('div', { hidden: true },
     h('p', { className: 'summary', textContent: work.intro || '작품소개가 없습니다.' }),
-    h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; keywordTab = tabFor(t, work.genre) ?? keywordTab; go('#/search'); }, 'chip'))),
+    h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; keywordTab = tabFor(t, genresOf(work)) ?? keywordTab; go('#/search'); }, 'chip'))),
     h('div', { className: 'row' }, link('작품 정보 수정', '#/rename/' + work.id), button('작품 삭제', async () => {
       if (!await ask(`"${work.title}"과 ${work.episodes.length}개 회차를 삭제할까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
       await locked(() => removeWork(work.id));
@@ -637,7 +634,7 @@ function workScreen(work) {
       coverImage(work),
       h('div', {},
         h('h2', { textContent: work.title }),
-        h('small', { textContent: [work.author, work.genre, work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
+        h('small', { textContent: [work.author, genresOf(work).join(', '), work.platform, `총 ${work.episodes.length}화`].filter(Boolean).join(' · ') }))),
     h('div', { className: 'tabs' }, ...tabs),
     episodesView,
     infoView,
@@ -895,10 +892,10 @@ function readScreen(work, episode) {
 // selected() lists chosen keywords, toggle() flips one, and counts (search only) says how many works use each.
 let keywordTab = 'BL';
 
-// The tab whose table holds this keyword. The work's own genre wins when both tables have it.
-function tabFor(tag, genre) {
+// The tab whose table holds this keyword. The work's own genres win when several tables have it.
+function tabFor(tag, genres) {
   const holds = name => KEYWORDS[name]?.some(([, words]) => words.split(' ').some(w => tagKey(w) === tagKey(tag)));
-  return holds(genre) ? genre : Object.keys(KEYWORDS).find(holds) ?? (KEYWORDS[genre] ? genre : null);
+  return genres.find(holds) ?? Object.keys(KEYWORDS).find(holds) ?? genres.find(g => KEYWORDS[g]) ?? null;
 }
 function keywordTable({ selected, toggle, counts, own }) {
   const table = h('div', { className: 'kw' });
