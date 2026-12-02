@@ -304,7 +304,9 @@ async function importCollected(url, workId, title) {
     const episodes = newCollected(work.episodes, items, Date.now());
     const count = episodes.length - work.episodes.length;
     const patch = missingInfo(work, info, GENRES);
-    if (count || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
+    // A re-sort alone changes nothing in the count, so the order is compared too.
+    const reordered = episodes.some((e, i) => e !== work.episodes[i]);
+    if (count || reordered || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
     return { count, workId: count || workId ? work.id : null, title: work.title };
   });
 }
