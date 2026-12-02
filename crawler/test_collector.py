@@ -750,6 +750,52 @@ def test_without_a_saved_login_the_login_error_is_reported(tmp_path, monkeypatch
     assert caught.value.code == 'login_required' and opened == [False]
 
 
+def test_an_expired_login_is_told_apart_from_a_missing_one(tmp_path, monkeypatch):
+    opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
+    monkeypatch.setattr(crawler, 'browser_session', _always_login_wall(opened))
+    with collector.browser_source(LIST_URL) as source:
+        with pytest.raises(crawler.CrawlError) as caught:
+            source.discover()
+    assert caught.value.code == 'session_expired' and opened == [False, True]  # one more visit with the account, no more
+
+
+def test_a_missing_login_names_login_py(tmp_path, monkeypatch):
+    opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=False)
+    with collector.browser_source(LIST_URL) as source:
+        with pytest.raises(crawler.CrawlError) as caught:
+            source.discover()
+    assert caught.value.code == 'login_required' and 'login.py' in str(caught.value) and crawler.SESSION_MISSING == str(caught.value)
+
+
+def _always_login_wall(opened):
+    @contextmanager
+    def fake_session(url, browser_handles_signals=True, logged_in=False):
+        opened.append(logged_in)
+
+        def visit(address, selector, deadline):
+            raise crawler.CrawlError('login_required', 'login')
+        yield object(), visit, lambda: None
+    return fake_session
+
+
+def test_an_expired_login_stops_the_job_at_once(tmp_path):
+    link = episodes(2)[0]['link']
+    expired = crawler.CrawlError('session_expired', crawler.SESSION_EXPIRED)
+    source = FakeSource(episodes(2), {link: [expired]})
+    result = run(tmp_path, source)
+    assert result['reason'] == 'session_expired' and source.fetched == [link]
+    assert statuses(tmp_path) == ['PENDING', 'PENDING'] and 'session_expired' in records(tmp_path)[0]['error']
+
+
+def test_the_account_is_opened_by_a_fetch_that_meets_the_login_wall(tmp_path, monkeypatch):
+    opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
+    monkeypatch.setattr(crawler, 'extract_content', lambda page: 'text')
+    with collector.browser_source(LIST_URL) as source:
+        source.fetch(FIRST)  # no discovery ran, so the account is not open yet
+        source.fetch(SECOND)
+    assert opened == [False, True] and visits == [(False, FIRST), (True, FIRST), (True, SECOND)]
+
+
 # --- random pause between episodes -------------------------------------------------
 
 @pytest.mark.parametrize('request_delay', [0, 2])
