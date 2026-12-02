@@ -787,6 +787,59 @@ def test_an_expired_login_stops_the_job_at_once(tmp_path):
     assert statuses(tmp_path) == ['PENDING', 'PENDING'] and 'session_expired' in records(tmp_path)[0]['error']
 
 
+# --- listing cache -------------------------------------------------------------------
+
+INFO = {'intro': '', 'keywords': '', 'title': 'T', 'genres': []}
+
+
+def test_a_fresh_listing_with_nothing_waiting_opens_no_browser(tmp_path):
+    first = FakeSource(episodes(2), info=INFO)
+    run(tmp_path, first)
+    again = FakeSource(episodes(2), info=INFO)
+    result = run(tmp_path, again)
+    assert result['reason'] == 'finished' and again.opened == 0 and again.discoveries == 0 and again.fetched == []
+
+
+def test_a_fresh_listing_is_not_scrolled_again_while_episodes_wait(tmp_path):
+    run(tmp_path, FakeSource(episodes(3), info=INFO), limit=1)
+    again = FakeSource(episodes(3), info=INFO)
+    result = run(tmp_path, again, limit=3)
+    assert again.discoveries == 0 and len(again.fetched) == 2 and result['completed'] == 3
+
+
+def test_a_stale_listing_is_read_again(tmp_path, monkeypatch):
+    run(tmp_path, FakeSource(episodes(2), info=INFO))
+    monkeypatch.setattr(collector, 'LISTING_TTL', 0)
+    again = FakeSource(episodes(3), info=INFO)
+    run(tmp_path, again)
+    assert again.discoveries == 1 and len(records(tmp_path)) == 3
+
+
+def test_a_failed_listing_is_not_remembered(tmp_path):
+    run(tmp_path, FakeSource(episodes(2), {'list': [network_error()] * 9}, info=INFO))
+    again = FakeSource(episodes(2), info=INFO)
+    run(tmp_path, again)
+    assert again.discoveries == 1
+
+
+def test_a_work_without_saved_info_still_reads_its_page(tmp_path):
+    run(tmp_path, FakeSource(episodes(2)))  # no info reader: nothing was saved
+    again = FakeSource(episodes(2), info=INFO)
+    run(tmp_path, again)
+    assert again.discoveries == 1 and again.info_calls == 1
+
+
+def test_a_database_from_before_the_cache_is_upgraded(tmp_path):
+    run(tmp_path, FakeSource(episodes(1), info=INFO))
+    db = sqlite3.connect(tmp_path / 'job.db')
+    db.execute('ALTER TABLE job DROP COLUMN listing_checked_at')
+    db.commit()
+    db.close()
+    again = FakeSource(episodes(1), info=INFO)
+    run(tmp_path, again)
+    assert again.discoveries == 1
+
+
 def test_the_account_is_opened_by_a_fetch_that_meets_the_login_wall(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
     monkeypatch.setattr(crawler, 'extract_content', lambda page: 'text')
