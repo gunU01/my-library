@@ -80,10 +80,10 @@ def test_start_status_and_results(client, monkeypatch):
 
 
 def test_results_carry_the_work_info(client, monkeypatch):
-    monkeypatch.setattr(collector, 'browser_source', fake_source(2, info={'intro': 'about', 'keywords': 'a, b'}))
+    monkeypatch.setattr(collector, 'browser_source', fake_source(2, info={'intro': 'about', 'keywords': 'a, b', 'title': 'Name', 'genres': ['패러디', '연재중']}))
     start(client)
     finish(client)
-    assert client.post('/jobs/results', json={'url': URL}).json()['info'] == {'intro': 'about', 'keywords': 'a, b'}
+    assert client.post('/jobs/results', json={'url': URL}).json()['info'] == {'intro': 'about', 'keywords': 'a, b', 'title': 'Name', 'genres': ['패러디', '연재중']}
 
 
 def test_results_without_info_say_so(client, monkeypatch):

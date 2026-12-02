@@ -20,6 +20,8 @@ LINK_SELECTOR = '.episode-items a[href][data-cid]'
 LINK_TITLE_SELECTOR = '.chapter-tt'
 SUMMARY_SELECTOR = '.book-summary p'
 KEYWORD_SELECTOR = '.keyword .inner a[data-id="book-detail-keyword"]'
+BOOK_TITLE_SELECTOR = '.book-info .title'
+GENRE_SELECTOR = '.book-info .sort .items > span'
 MAX_INTRO_CHARS = 20_000
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
@@ -292,13 +294,15 @@ def extract_episodes(page):
 
 
 def extract_book_info(page):
-    """The work's summary and keywords from its page. Both are empty strings when the page has none."""
-    data = page.evaluate('''([summary, keyword]) => ({
-        intro: Array.from(document.querySelectorAll(summary), el => (el.innerText || el.textContent || '').trim()).filter(Boolean).join('\\n'),
-        keywords: Array.from(document.querySelectorAll(keyword), el => (el.textContent || '').trim()).filter(Boolean) })''',
-        [SUMMARY_SELECTOR, KEYWORD_SELECTOR])
-    keywords = list(dict.fromkeys(' '.join(k.split()) for k in data['keywords'] if k.strip()))
-    return {'intro': data['intro'][:MAX_INTRO_CHARS], 'keywords': ', '.join(keywords)}
+    """The work's summary, keywords, title and genres from its page. Whatever the page lacks is empty."""
+    data = page.evaluate('''([summary, keyword, title, genre]) => {
+        const texts = (selector, own) => Array.from(document.querySelectorAll(selector), el => (own ? el.textContent : el.innerText || el.textContent || '').trim()).filter(Boolean);
+        return { intro: texts(summary).join('\\n'), keywords: texts(keyword, true), title: texts(title, true)[0] || '', genres: texts(genre, true) };
+    }''', [SUMMARY_SELECTOR, KEYWORD_SELECTOR, BOOK_TITLE_SELECTOR, GENRE_SELECTOR])
+    squash = lambda text: ' '.join(text.split())
+    keywords = list(dict.fromkeys(squash(k) for k in data['keywords'] if k.strip()))
+    genres = list(dict.fromkeys(squash(g)[:30] for g in data['genres'] if g.strip()))[:10]
+    return {'intro': data['intro'][:MAX_INTRO_CHARS], 'keywords': ', '.join(keywords), 'title': squash(data['title'])[:300], 'genres': genres}
 
 
 def oldest_first(episodes):
