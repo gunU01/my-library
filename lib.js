@@ -188,6 +188,50 @@ function newCollected(episodes, items, added) {
   return result;
 }
 
+// Whether the title read from the work's page is the library work's title. Spaces and case are
+// ignored and one title may hold the other ("[원피스] 우리 친구지?" holds "우리 친구지?"). An unknown
+// page title cannot disagree.
+function titlesMatch(libraryTitle, pageTitle) {
+  const plain = text => (text ?? '').toLowerCase().replace(/\s+/g, '');
+  const a = plain(libraryTitle), b = plain(pageTitle);
+  return !b || !a || a.includes(b) || b.includes(a);
+}
+
+// Episodes put in the order of the first number in their titles ("30 화"). Episodes without a
+// number keep their places, and equal numbers keep their order. Returns the same objects.
+function sortedByNumber(episodes) {
+  const numberOf = new Map(episodes.flatMap(e => { const n = /\d+/.exec(e.title); return n ? [[e, Number(n[0])]] : []; }));
+  const slots = episodes.flatMap((e, i) => numberOf.has(e) ? [i] : []);
+  const inOrder = slots.map(i => episodes[i]).sort((a, b) => numberOf.get(a) - numberOf.get(b));
+  const result = [...episodes];
+  slots.forEach((slot, n) => { result[slot] = inOrder[n]; });
+  return result;
+}
+
+// What an import changed, kept so it can be taken back: the episode ids before it and the ones it added.
+// A second import of the same work soon after joins the first, so one undo takes back an automatic import.
+const IMPORT_JOIN_MS = 60 * 60 * 1000;
+function importRecord(previous, work, before, added, at, created = false) {
+  const join = previous && previous.workId === work.id && at - previous.at < IMPORT_JOIN_MS;
+  return {
+    workId: work.id, title: work.title, at,
+    created: join ? previous.created : created,
+    before: join ? previous.before : before,
+    added: join ? [...new Set([...previous.added, ...added])] : added
+  };
+}
+
+// The episodes without what the import added, in the order they had before it.
+function undoneImport(episodes, record) {
+  const gone = new Set(record.added);
+  const rank = new Map(record.before.map((id, i) => [id, i]));
+  const kept = episodes.filter(e => !gone.has(e.id));
+  const slots = kept.flatMap((e, i) => rank.has(e.id) ? [i] : []);
+  const inOrder = slots.map(i => kept[i]).sort((a, b) => rank.get(a.id) - rank.get(b.id));
+  slots.forEach((slot, n) => { kept[slot] = inOrder[n]; });
+  return kept;
+}
+
 // Page layout of the reader. The text flows in CSS columns; on a wide screen two columns make one
 // spread, like an open book. Page numbers count single columns, the reader moves one spread at a time.
 const SPREAD_MIN_WIDTH = 900;
@@ -202,4 +246,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, sortedByNumber, importRecord, undoneImport, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
