@@ -27,6 +27,7 @@ MAX_EPISODES = 1000
 MAX_RETRIES = 3
 BACKOFF_SECONDS = 2  # 2, 4, 8, each stretched by up to JITTER
 JITTER = 0.5
+LISTING_TTL = 3600  # a listing read this recently is not scrolled again
 MAX_RETRY_AFTER = 60  # a longer request from the site is not waited out inside a run
 PACE_SECONDS = (5, 20)  # random pause before each episode request
 MAX_CONSECUTIVE_FAILURES = 3
@@ -67,6 +68,8 @@ class Store:
         self.db.execute('PRAGMA synchronous=FULL')
         with self.db:
             self.db.execute('CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY CHECK (id = 1), source_url TEXT NOT NULL)')
+            if 'listing_checked_at' not in {row[1] for row in self.db.execute('PRAGMA table_info(job)')}:
+                self.db.execute('ALTER TABLE job ADD COLUMN listing_checked_at TEXT')
             # One row once the work page was read, even when it had no summary or keywords: it is read only once.
             self.db.execute('''CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL,
                 title TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '[]')''')
@@ -93,6 +96,17 @@ class Store:
             self.db.execute('INSERT OR IGNORE INTO job (id, source_url) VALUES (1, ?)', (source_url,))
         if self.db.execute('SELECT source_url FROM job').fetchone()[0] != source_url:
             raise ValueError('이 데이터베이스는 다른 목록 주소의 작업입니다. 다른 --db 파일을 사용하세요.')
+
+    def listing_fresh(self, ttl):
+        row = self.db.execute('SELECT listing_checked_at FROM job').fetchone()
+        if row is None or not row[0]:
+            return False
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(row[0])).total_seconds()
+        return 0 <= age < ttl
+
+    def mark_listing(self):
+        with self.db:
+            self.db.execute('UPDATE job SET listing_checked_at = ?', (datetime.now(timezone.utc).isoformat(timespec='seconds'),))
 
     def add(self, episodes):
         with self.db:
@@ -382,14 +396,25 @@ def collect(url, db_path, limit, unblock=False, source=browser_source, stop=None
             else:
                 crawler.public_addresses(urlsplit(url).hostname)
                 reason = None
+                # The summary is read from the open listing page, so a work without it is always read again.
+                cached = store.listing_fresh(LISTING_TTL) and store.info_known()
+                if cached:
+                    event('listing_cached', **store.counts())
                 try:
-                    with source(url) as session:
-                        found, reason, error = discover(session, stop, wait)
-                        if found is not None:
-                            store.add(found)
-                            event('discovered', in_listing=len(found), **store.counts())
-                            read_info(store, session)
-                            reason = run_tasks(store, session, limit, stop, wait)
+                    if cached and not (store.counts()['pending'] or store.counts()['failed']):
+                        reason = 'finished'  # nothing to fetch and nothing to look up: no request at all
+                    else:
+                        with source(url) as session:
+                            found, reason = [], None
+                            if not cached:
+                                found, reason, error = discover(session, stop, wait)
+                            if found is not None:
+                                if not cached:
+                                    store.add(found)
+                                    store.mark_listing()
+                                    event('discovered', in_listing=len(found), **store.counts())
+                                    read_info(store, session)
+                                reason = run_tasks(store, session, limit, stop, wait)
                 except Exception as exc:
                     # After a stop request, errors from closing a signalled browser are expected.
                     if stop.is_set():
