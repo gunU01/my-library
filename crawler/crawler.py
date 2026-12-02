@@ -365,7 +365,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                                          handle_sigint=browser_handles_signals, handle_sigterm=browser_handles_signals)
             try:
                 context_options = {'service_workers': 'block', 'accept_downloads': False}
-                if SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
+                if logged_in and SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
                     context_options['storage_state'] = str(SESSION_FILE)
                 user_agent = os.getenv('CRAWLER_USER_AGENT', '').strip()
                 if user_agent:
