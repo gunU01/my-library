@@ -243,6 +243,7 @@ const CRAWLER_API_URL = (globalThis.CRAWLER_API_URL ?? 'http://127.0.0.1:8000').
 // The server reports "code: message". These codes get a plain explanation; null keeps the server's own message.
 const COLLECT_ERRORS = {
   login_required: null,
+  captcha_required: null,
   selector_timeout: '회차 목록이나 본문을 찾지 못했습니다. 작품 페이지 주소가 맞는지 확인하세요. 사이트 구조가 바뀌었을 수도 있습니다.',
   empty_content: '회차 목록이나 본문이 비어 있습니다. 작품 페이지 주소가 맞는지 확인하세요.',
   access_denied: '사이트가 접근을 막았습니다. 로그인이 필요한 작품인지 확인하세요.',
@@ -346,7 +347,7 @@ async function collectScreen() {
     detail.textContent = !data.active && data.last_error ? `마지막 오류: ${explainError(data.last_error)}` : '';
     start.disabled = data.active;
     stop.disabled = !data.active;
-    unblock.hidden = data.active || !data.blocked || Boolean(data.last_error?.startsWith('anti_bot:'));
+    unblock.hidden = data.active || !data.blocked || /^(anti_bot|captcha_required):/.test(data.last_error ?? '');
     importNew(data);
   };
   // Saved in batches of ten and once more when the job ends, so a synced library is not written for every episode.
