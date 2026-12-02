@@ -30,6 +30,7 @@ MAX_SCROLLS = 100
 EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
 CONTENT_SELECTOR = '.view-scroll ol.text-wrap.no-print font'
 SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or Path(__file__).parent / 'data' / 'session.json')
+HEADLESS = os.getenv('CRAWLER_HEADLESS', '1').strip() != '0'  # CRAWLER_HEADLESS=0 shows the browser window
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
 TIMEOUT = 10_000
 SETTLE_SECONDS = 1.0
@@ -391,7 +392,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
     used only for a work that asks for a login, so the account is not exposed to every request."""
     try:
         with guarded_proxy() as proxy, sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True, proxy={'server': proxy, 'bypass': '<-loopback>'}, args=['--disable-quic', '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
+            browser = pw.chromium.launch(headless=HEADLESS, proxy={'server': proxy, 'bypass': '<-loopback>'}, args=['--disable-quic', '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
                                          handle_sigint=browser_handles_signals, handle_sigterm=browser_handles_signals)
             try:
                 context_options = {'service_workers': 'block', 'accept_downloads': False}
