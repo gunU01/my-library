@@ -174,6 +174,8 @@ def router(allowed_origins):
             # `order` is the listing position. Row ids are not: a rediscovered episode gets a new, higher one.
             items.append({'key': hashlib.sha256(row['url'].encode()).hexdigest()[:24], 'order': listing_order(row['url']),
                           'title': row['title'], 'text': row['content']})
-        return {'items': items, 'next': last, 'more': len(items) < len(rows)}
+        found = query(url, 'SELECT intro, keywords FROM info')
+        info = {'intro': found[0]['intro'], 'keywords': found[0]['keywords']} if found else None  # None: not read yet
+        return {'items': items, 'next': last, 'more': len(items) < len(rows), 'info': info}
 
     return routes

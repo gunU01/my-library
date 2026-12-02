@@ -36,9 +36,17 @@ def episodes(n):
 
 class FakeSource:
     """Mocked network: `script` maps a link to a list of results consumed per fetch."""
-    def __init__(self, found, script=None):
+    def __init__(self, found, script=None, info=None):
         self.found, self.script = found, script or {}
-        self.fetched, self.discoveries, self.opened = [], 0, 0
+        self.fetched, self.discoveries, self.opened, self.info_calls = [], 0, 0, 0
+        if info is not None:  # like the real source, which reads the work page it just opened
+            self.info = lambda: self.read_info(info)
+
+    def read_info(self, info):
+        self.info_calls += 1
+        if isinstance(info, BaseException):
+            raise info
+        return info
 
     @contextmanager
     def __call__(self, url):
@@ -400,6 +408,54 @@ def fixture_source(pages, requested):
         yield collector.browser_source
     finally:
         crawler.browser_session = original
+
+
+def info_rows(tmp_path):
+    db = sqlite3.connect(tmp_path / 'job.db')
+    try:
+        return [tuple(r) for r in db.execute('SELECT intro, keywords FROM info')]
+    finally:
+        db.close()
+
+
+def test_book_info_is_read_only_the_first_time(tmp_path):
+    first = FakeSource(episodes(2), info={'intro': 'about', 'keywords': 'a, b'})
+    run(tmp_path, first, limit=1)
+    assert first.info_calls == 1 and info_rows(tmp_path) == [('about', 'a, b')]
+    later = FakeSource(episodes(2), info={'intro': 'changed', 'keywords': 'z'})
+    run(tmp_path, later)
+    assert later.info_calls == 0 and info_rows(tmp_path) == [('about', 'a, b')]
+
+
+def test_work_without_info_is_skipped_and_not_asked_again(tmp_path):
+    first = FakeSource(episodes(1), info={'intro': '', 'keywords': ''})
+    run(tmp_path, first)
+    assert first.info_calls == 1 and info_rows(tmp_path) == [('', '')]
+    later = FakeSource(episodes(2), info={'intro': 'new', 'keywords': 'x'})
+    run(tmp_path, later)
+    assert later.info_calls == 0 and info_rows(tmp_path) == [('', '')]
+
+
+def test_failing_info_does_not_stop_the_collection(tmp_path):
+    broken = FakeSource(episodes(2), info=crawler.CrawlError('navigation_error', 'page changed', transient=True))
+    assert run(tmp_path, broken)['completed'] == 2 and info_rows(tmp_path) == []
+    retry = FakeSource(episodes(2), info={'intro': 'late', 'keywords': ''})
+    run(tmp_path, retry)
+    assert retry.info_calls == 1 and info_rows(tmp_path) == [('late', '')]
+
+
+INFO_PAGE = FIXTURE + '''<div class="keyword"><div class="inner">
+<a data-id="book-detail-keyword" href="/s?w=1">원피스</a><a data-id="book-detail-keyword" href="/s?w=2"> 둘클 </a>
+<a data-id="book-detail-keyword" href="/s?w=3">원피스</a><a data-id="other" href="/s?w=4">not a keyword</a></div></div>
+<div class="book-summary"><p>첫 줄<br>둘째 줄</p></div>'''
+
+
+@pytest.mark.parametrize('page, expected', [(INFO_PAGE, ('첫 줄\n둘째 줄', '원피스, 둘클')), (FIXTURE, ('', ''))])
+def test_info_is_read_from_the_work_page(tmp_path, page, expected):
+    sent = SECOND.replace("'", '%27')
+    with fixture_source({LIST_URL: (200, page), FIRST: (200, CONTENT), sent: (200, CONTENT)}, []) as source:
+        assert run(tmp_path, source)['completed'] == 2
+    assert info_rows(tmp_path) == [expected]
 
 
 def test_end_to_end_with_real_session(tmp_path):

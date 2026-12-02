@@ -31,7 +31,7 @@ def client():
     return TestClient(server.app, base_url='http://127.0.0.1:8000', headers={'Origin': ORIGIN})
 
 
-def fake_source(count, gate=None, error=None):
+def fake_source(count, gate=None, error=None, info=None):
     found = [{'title': f'ep {i}', 'cid': str(i), 'href': f'/viewer?cid={i}',
               'link': f'https://example.com/viewer?cid={i}&token=secret'} for i in range(1, count + 1)]
 
@@ -45,6 +45,9 @@ def fake_source(count, gate=None, error=None):
             if error:
                 raise error
             return 'text ' + link.split('cid=')[1].split('&')[0]
+
+    if info is not None:
+        Source.info = lambda self: info
 
     @contextmanager
     def source(url):
@@ -74,6 +77,20 @@ def test_start_status_and_results(client, monkeypatch):
     assert [(i['title'], i['text']) for i in result['items']] == [('ep 1', 'text 1'), ('ep 2', 'text 2'), ('ep 3', 'text 3')]
     assert not result['more'] and len({i['key'] for i in result['items']}) == 3
     assert 'secret' not in str(result)
+
+
+def test_results_carry_the_work_info(client, monkeypatch):
+    monkeypatch.setattr(collector, 'browser_source', fake_source(2, info={'intro': 'about', 'keywords': 'a, b'}))
+    start(client)
+    finish(client)
+    assert client.post('/jobs/results', json={'url': URL}).json()['info'] == {'intro': 'about', 'keywords': 'a, b'}
+
+
+def test_results_without_info_say_so(client, monkeypatch):
+    monkeypatch.setattr(collector, 'browser_source', fake_source(1))
+    start(client)
+    finish(client)
+    assert client.post('/jobs/results', json={'url': URL}).json()['info'] is None
 
 
 def test_results_are_paged(client, monkeypatch):
