@@ -229,12 +229,65 @@ def test_three_retries_with_backoff_then_failed(tmp_path):
     source = FakeSource(episodes(1), {link: [network_error() for _ in range(9)]})
     delays = []
     run(tmp_path, source, wait=delays.append)
-    assert len(source.fetched) == 5 and delays == [2, 4, 8]  # 1 + 3 retries, then one last attempt
+    assert len(source.fetched) == 5  # 1 + 3 retries, then one last attempt
+    assert [2 <= d <= 3 for d in delays[:1]] == [True] and 4 <= delays[1] <= 6 and 8 <= delays[2] <= 12 and len(delays) == 3  # jittered 2, 4, 8
     row = records(tmp_path)[0]
     assert row['status'] == 'FAILED' and row['retry_count'] == 3 and 'network failed' in row['error']
     again = FakeSource(episodes(1))
     run(tmp_path, again)
     assert again.fetched == [link] and statuses(tmp_path) == ['COMPLETED']  # resuming tries it again
+
+
+def test_backoff_jitter_stays_between_one_and_one_and_a_half_times(monkeypatch):
+    seen = []
+    monkeypatch.setattr(collector.random, 'uniform', lambda a, b: seen.append((a, b)) or b)
+    assert collector.retry_delay(2) == 8 * 1.5 and seen == [(1, 1.5)]
+
+
+def test_retry_after_raises_the_wait_and_a_long_one_is_not_retried(monkeypatch):
+    monkeypatch.setattr(collector.random, 'uniform', lambda a, b: a)
+    assert collector.retry_delay(0, 30) == 30  # the server asks for more than the backoff
+    assert collector.retry_delay(2, 3) == 8  # the backoff is already longer
+    assert collector.retry_delay(0, collector.MAX_RETRY_AFTER + 1) is None  # too long to wait inside a run
+
+
+def test_retry_after_is_honored_on_a_transient_status(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector.random, 'uniform', lambda a, b: a)
+    link = episodes(1)[0]['link']
+    busy = crawler.CrawlError('http_error', 'HTTP 503', transient=True, retry_after=30)
+    delays = []
+    run(tmp_path, FakeSource(episodes(1), {link: [busy]}), wait=delays.append)
+    assert delays == [30] and statuses(tmp_path) == ['COMPLETED']
+
+
+def test_a_retry_after_beyond_the_cap_leaves_the_episode_failed(tmp_path):
+    link = episodes(1)[0]['link']
+    busy = crawler.CrawlError('http_error', 'HTTP 503', transient=True, retry_after=collector.MAX_RETRY_AFTER + 1)
+    delays = []
+    source = FakeSource(episodes(1), {link: [busy, busy]})
+    run(tmp_path, source, wait=delays.append)
+    assert delays == [] and source.fetched.count(link) == 2  # one run: first try plus the single end-of-run retry
+    assert records(tmp_path)[0]['status'] == 'FAILED'
+
+
+@pytest.mark.parametrize('header,seconds', [('30', 30), (' 7 ', 7), ('0', 0), ('-5', None), ('soon', None), (None, None)])
+def test_retry_after_header_is_parsed(header, seconds):
+    assert crawler.parse_retry_after(header) == seconds
+
+
+def test_retry_after_header_accepts_an_http_date():
+    import email.utils
+    when = email.utils.formatdate(1_000_000_090, usegmt=True)
+    assert crawler.parse_retry_after(when, now=1_000_000_000) == 90
+
+
+def test_status_carries_retry_after():
+    with pytest.raises(crawler.CrawlError) as exc:
+        crawler.check_status(503, '20')
+    assert exc.value.retry_after == 20 and exc.value.transient
+    with pytest.raises(crawler.CrawlError) as exc:
+        crawler.check_status(429, '20')
+    assert exc.value.code == 'access_denied' and '20' in str(exc.value)
 
 
 def test_transient_error_recovers(tmp_path):
@@ -710,6 +763,16 @@ def test_random_pause_before_each_episode(tmp_path, monkeypatch, request_delay):
     assert ranges == [(5, 20)] * 3
     # navigate() adds REQUEST_DELAY itself, so the two together equal the drawn pause.
     assert waits == [value - request_delay for value in (5.0, 12.5, 20.0)]
+
+
+def test_the_drawn_pause_keeps_its_decimals(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, 'PACE_SECONDS', PACE)
+    monkeypatch.setattr(crawler, 'REQUEST_DELAY', 0)
+    values = iter([7.123456, 12.987654, 5.005])
+    monkeypatch.setattr(collector.random, 'uniform', lambda low, high: next(values))
+    waits = []
+    run(tmp_path, FakeSource(episodes(3)), wait=waits.append)
+    assert waits == [7.123456, 12.987654, 5.005]
 
 
 def test_stop_during_the_pause_requests_nothing_more(tmp_path, monkeypatch):
