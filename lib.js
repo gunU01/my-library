@@ -149,12 +149,15 @@ function genresOf(work) {
 }
 const genreFields = genres => ({ genre: genres[0] ?? '', genres: [...genres] });
 
-// The summary and keywords read from the work's page. Only fields the reader left empty are filled,
-// so anything written by hand is never replaced.
-function missingInfo(work, info) {
+// The summary, keywords and genres read from the work's page. Only what the reader left empty is
+// filled, so anything chosen or written by hand is never replaced. Of the page's genres only the
+// ones in `known` are used. The title is not here: only a new work takes it.
+function missingInfo(work, info, known = []) {
   const patch = {};
   if (info?.intro && !work.intro?.trim()) patch.intro = info.intro;
   if (info?.keywords && !work.keywords?.trim()) patch.keywords = info.keywords;
+  const genres = [...new Set((info?.genres ?? []).filter(g => known.includes(g)))];
+  if (genres.length && !genresOf(work).length) Object.assign(patch, genreFields(genres));
   return patch;
 }
 
