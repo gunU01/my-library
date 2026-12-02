@@ -25,7 +25,9 @@ from crawler import CrawlError
 
 MAX_EPISODES = 1000
 MAX_RETRIES = 3
-BACKOFF_SECONDS = 2  # 2, 4, 8
+BACKOFF_SECONDS = 2  # 2, 4, 8, each stretched by up to JITTER
+JITTER = 0.5
+MAX_RETRY_AFTER = 60  # a longer request from the site is not waited out inside a run
 PACE_SECONDS = (5, 20)  # random pause before each episode request
 MAX_CONSECUTIVE_FAILURES = 3
 VISIT_TIMEOUT = 60
@@ -34,6 +36,13 @@ RESTRICTIONS = ('access_denied', 'destination_denied', 'anti_bot', 'captcha_requ
 STATUSES = ('PENDING', 'RUNNING', 'COMPLETED', 'FAILED', 'BLOCKED')
 EXPORT_FIELDS = ('id', 'cid', 'title', 'url', 'href', 'content', 'collected_at')
 log = logging.getLogger('collector')
+
+
+def retry_delay(attempt, retry_after=None):
+    """Seconds to wait before a retry: jittered backoff, raised to the site's Retry-After. None when the site asks for too long."""
+    if retry_after and retry_after > MAX_RETRY_AFTER:
+        return None
+    return max(BACKOFF_SECONDS * 2 ** attempt * random.uniform(1, 1 + JITTER), retry_after or 0)
 
 
 def event(name, level=logging.INFO, **fields):
@@ -176,7 +185,6 @@ def browser_source(url):
         crawler.browser_session(url, browser_handles_signals=False, logged_in=logged_in))
     with ExitStack() as stack:
         current = list(open_session(False))  # [page, visit, verify]
-
         class Source:
             def discover(self):
                 try:
@@ -226,10 +234,10 @@ def discover(source, stop, wait):
             if exc.code in RESTRICTIONS:
                 event('access_restricted', logging.ERROR, stage='discovery', code=exc.code, error=str(exc))
                 return None, 'blocked', str(exc)
-            if not exc.transient or attempt == MAX_RETRIES:
+            delay = retry_delay(attempt, exc.retry_after) if exc.transient else None
+            if delay is None or attempt == MAX_RETRIES:
                 event('discovery_failed', logging.ERROR, code=exc.code, error=str(exc))
                 return None, 'discovery_failed', f'{exc.code}: {exc}'
-            delay = BACKOFF_SECONDS * 2 ** attempt
             event('retry', logging.WARNING, stage='discovery', attempt=attempt + 1, delay=delay, code=exc.code)
             wait(delay)
         else:
@@ -309,8 +317,8 @@ def run_tasks(store, source, limit, stop, wait):
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
                 return 'blocked'
-            if getattr(exc, 'transient', False) and task['retry_count'] < MAX_RETRIES:
-                delay = BACKOFF_SECONDS * 2 ** task['retry_count']
+            delay = retry_delay(task['retry_count'], getattr(exc, 'retry_after', None)) if getattr(exc, 'transient', False) else None
+            if delay is not None and task['retry_count'] < MAX_RETRIES:
                 store.set_status(task_id, 'PENDING', message, retry=True)
                 event('retry', logging.WARNING, id=task_id, attempt=task['retry_count'] + 1, delay=delay, error=message)
                 wait(delay)

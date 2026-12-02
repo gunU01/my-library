@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urldefrag
 
@@ -41,10 +42,11 @@ log = logging.getLogger('crawler')
 
 
 class CrawlError(Exception):
-    def __init__(self, code, message, rows=None, transient=False):
+    def __init__(self, code, message, rows=None, transient=False, retry_after=None):
         super().__init__(message)
         self.code = code
         self.transient = transient
+        self.retry_after = retry_after  # seconds the site asked us to wait, or None
         self.rows = rows or []
 
 
@@ -165,11 +167,25 @@ def origin(url):
     return p.scheme, p.hostname, p.port or 443
 
 
-def check_status(status):
+def parse_retry_after(value, now=None):
+    """Seconds from a Retry-After header (a number or an HTTP date), or None when it is absent or unreadable."""
+    value = (value or '').strip()
+    if value.isdigit():
+        return int(value)
+    try:
+        when = parsedate_to_datetime(value).timestamp()
+    except (TypeError, ValueError):
+        return None
+    return max(0, round(when - (time.time() if now is None else now)))
+
+
+def check_status(status, retry_after=None):
+    wait = parse_retry_after(retry_after)
     if status in (401, 403, 429, 451):
-        raise CrawlError('access_denied', f'수집 제한 응답: HTTP {status}')
+        hint = f' (사이트 요청 대기 시간: {wait}초)' if wait else ''
+        raise CrawlError('access_denied', f'수집 제한 응답: HTTP {status}{hint}', retry_after=wait)
     if status >= 400:
-        raise CrawlError('http_error', f'HTTP {status}', transient=status in TRANSIENT_STATUSES)
+        raise CrawlError('http_error', f'HTTP {status}', transient=status in TRANSIENT_STATUSES, retry_after=wait)
 
 
 def navigate(page, url, selector, deadline):
@@ -184,7 +200,7 @@ def navigate(page, url, selector, deadline):
         raise CrawlError('navigation_error', '페이지 이동 실패 또는 제한 시간 초과', transient=True) from exc
     if response is None:
         raise CrawlError('navigation_error', '페이지 응답이 없습니다.', transient=True)
-    check_status(response.status)
+    check_status(response.status, response.headers.get('retry-after'))
     validate_url(page.url)
     try:
         page.wait_for_selector(selector, state='attached', timeout=remaining())
@@ -395,13 +411,13 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                     context.route_web_socket('**/*', lambda ws: ws.close())
                     page = context.new_page()
                     restricted = []
-                    page.on('response', lambda r: restricted.append(r.status) if r.status in (401, 403, 429, 451) and r.request.resource_type in ('document', 'xhr', 'fetch') else None)
+                    page.on('response', lambda r: restricted.append((r.status, r.headers.get('retry-after'))) if r.status in (401, 403, 429, 451) and r.request.resource_type in ('document', 'xhr', 'fetch') else None)
 
                     def verify():
                         if denied:
                             raise CrawlError('destination_denied', '허용되지 않은 페이지 이동이 차단되었습니다.')
                         if restricted:
-                            check_status(restricted[0])
+                            check_status(*restricted[0])
 
                     def visit(address, selector, deadline):
                         denied.clear()
