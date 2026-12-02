@@ -236,6 +236,23 @@ def login_wall(page):
     return any(sign in text for sign in LOGIN_WALL_TEXT)
 
 
+CAPTCHA_FRAMES = ('iframe[src*="recaptcha/api2/bframe"]:visible, iframe[src*="hcaptcha.com"]:visible, '
+                  'iframe[src*="challenges.cloudflare.com"]:visible, .g-recaptcha:visible, .h-captcha:visible, .cf-turnstile:visible')
+CAPTCHA_TEXT = ('자동입력 방지', '자동 입력 방지', '보안문자', '캡차')
+CAPTCHA_REQUIRED = '캡차(자동 입력 방지) 화면이 나타났습니다. 사이트가 사람 확인을 요구하므로 수집을 중단합니다. 브라우저에서 직접 확인한 뒤 나중에 다시 시도하세요.'
+
+
+def captcha_wall(page):
+    """True when the page asks for a captcha. Only detected: it is never solved or avoided."""
+    try:
+        if page.locator(CAPTCHA_FRAMES).count() > 0:
+            return True
+        text = page.evaluate('document.body.innerText')
+    except PlaywrightError:
+        return False
+    return any(sign in text for sign in CAPTCHA_TEXT)
+
+
 def restriction_signal(page, address):
     """Describe a generic sign of an access wall, or return None."""
     try:
@@ -391,6 +408,8 @@ def browser_session(url, browser_handles_signals=True):
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
                             if exc.code in ('selector_timeout', 'empty_content'):
+                                if captcha_wall(page):
+                                    raise CrawlError('captcha_required', CAPTCHA_REQUIRED) from exc
                                 if login_wall(page):
                                     raise CrawlError('login_required', LOGIN_REQUIRED) from exc
                                 if sign := restriction_signal(page, address):

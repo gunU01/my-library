@@ -608,6 +608,27 @@ def test_anti_bot_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeyp
     assert again.opened == 0 and statuses(tmp_path)[0] == 'BLOCKED'
 
 
+def test_captcha_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypatch):
+    monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
+    requested = []
+    pages = {LIST_URL: (200, FIXTURE), FIRST: (200, '<p>자동입력 방지 문자를 입력하세요</p>'), SECOND: (200, CONTENT)}
+    with fixture_source(pages, requested) as source:
+        result = run(tmp_path, source)
+    assert result['reason'] == 'blocked' and SECOND not in requested
+    assert records(tmp_path)[0]['error'].startswith('captcha_required:')
+    again = FakeSource(episodes(1))
+    assert run(tmp_path, again, unblock=True)['reason'] == 'blocked'
+    assert again.opened == 0 and statuses(tmp_path)[0] == 'BLOCKED'
+
+
+def test_login_wall_is_reported_as_login_required(tmp_path, monkeypatch):
+    monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
+    pages = {LIST_URL: (200, '<p>본 작품은 성인 콘텐츠가 포함되어 있습니다. 인증을 위해 로그인 후 이용하시기 바랍니다.</p>')}
+    with fixture_source(pages, []) as source:
+        result = run(tmp_path, source)
+    assert result['reason'] == 'discovery_failed' and result['error'].startswith('login_required:')
+
+
 # --- random pause between episodes -------------------------------------------------
 
 @pytest.mark.parametrize('request_delay', [0, 2])
