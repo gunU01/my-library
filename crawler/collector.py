@@ -10,7 +10,7 @@ import sqlite3
 import sys
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -172,22 +172,34 @@ def stop_on_signals(stop):
 @contextmanager
 def browser_source(url):
     # This process handles SIGINT/SIGTERM itself, so Playwright must not close the browser first.
-    with crawler.browser_session(url, browser_handles_signals=False) as (page, visit, verify):
+    open_session = lambda logged_in: stack.enter_context(
+        crawler.browser_session(url, browser_handles_signals=False, logged_in=logged_in))
+    with ExitStack() as stack:
+        current = list(open_session(False))  # [page, visit, verify]
+
         class Source:
             def discover(self):
-                visit(url, crawler.EPISODE_LINK_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
-                crawler.load_lazy_episodes(page, time.monotonic() + LISTING_TIMEOUT)
-                found = crawler.oldest_first(crawler.extract_episodes(page))
-                verify()
+                try:
+                    current[1](url, crawler.EPISODE_LINK_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
+                except CrawlError as exc:
+                    # Only a work that asks for a login is opened with the account, and only if one was saved.
+                    if exc.code != 'login_required' or not crawler.SESSION_FILE.is_file():
+                        raise
+                    event('login_used', logging.INFO)
+                    current[:] = open_session(True)
+                    current[1](url, crawler.EPISODE_LINK_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
+                crawler.load_lazy_episodes(current[0], time.monotonic() + LISTING_TIMEOUT)
+                found = crawler.oldest_first(crawler.extract_episodes(current[0]))
+                current[2]()
                 return found
 
             def info(self):
-                return crawler.extract_book_info(page)  # the work page is still open after discover()
+                return crawler.extract_book_info(current[0])  # the work page is still open after discover()
 
             def fetch(self, link):
-                visit(link, crawler.CONTENT_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
-                text = crawler.extract_content(page)
-                verify()
+                current[1](link, crawler.CONTENT_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
+                text = crawler.extract_content(current[0])
+                current[2]()
                 return text
 
         yield Source()
