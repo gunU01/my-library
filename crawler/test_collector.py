@@ -623,10 +623,57 @@ def test_captcha_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypa
 
 def test_login_wall_is_reported_as_login_required(tmp_path, monkeypatch):
     monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
+    monkeypatch.setattr(crawler, 'SESSION_FILE', tmp_path / 'none.json')  # no saved login: the wall is final
     pages = {LIST_URL: (200, '<p>본 작품은 성인 콘텐츠가 포함되어 있습니다. 인증을 위해 로그인 후 이용하시기 바랍니다.</p>')}
     with fixture_source(pages, []) as source:
         result = run(tmp_path, source)
     assert result['reason'] == 'discovery_failed' and result['error'].startswith('login_required:')
+
+
+def fake_browser(monkeypatch, tmp_path, session_exists, needs_login=True):
+    """Replace the browser: a work that needs a login shows the login wall to a visit without the account."""
+    opened, visits = [], []
+    session = tmp_path / 'session.json'
+    if session_exists:
+        session.write_text('{}')
+    monkeypatch.setattr(crawler, 'SESSION_FILE', session)
+
+    @contextmanager
+    def fake_session(url, browser_handles_signals=True, logged_in=False):
+        opened.append(logged_in)
+
+        def visit(address, selector, deadline):
+            visits.append((logged_in, address))
+            if needs_login and not logged_in:
+                raise crawler.CrawlError('login_required', 'login')
+        yield object(), visit, lambda: None
+    monkeypatch.setattr(crawler, 'browser_session', fake_session)
+    monkeypatch.setattr(crawler, 'load_lazy_episodes', lambda page, deadline: None)
+    monkeypatch.setattr(crawler, 'extract_episodes', lambda page: [{'title': '1 화', 'link': FIRST}])
+    monkeypatch.setattr(crawler, 'oldest_first', lambda found: found)
+    return opened, visits
+
+
+def test_the_account_is_used_only_for_a_work_that_asks_for_a_login(tmp_path, monkeypatch):
+    opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
+    with collector.browser_source(LIST_URL) as source:
+        assert len(source.discover()) == 1
+    assert opened == [False, True] and visits == [(False, LIST_URL), (True, LIST_URL)]
+
+
+def test_a_work_that_needs_no_login_never_gets_the_account(tmp_path, monkeypatch):
+    opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True, needs_login=False)
+    with collector.browser_source(LIST_URL) as source:
+        assert len(source.discover()) == 1
+    assert opened == [False]
+
+
+def test_without_a_saved_login_the_login_error_is_reported(tmp_path, monkeypatch):
+    opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=False)
+    with collector.browser_source(LIST_URL) as source:
+        with pytest.raises(crawler.CrawlError) as caught:
+            source.discover()
+    assert caught.value.code == 'login_required' and opened == [False]
 
 
 # --- random pause between episodes -------------------------------------------------

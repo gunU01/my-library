@@ -354,8 +354,11 @@ def extract_content(page):
 
 
 @contextmanager
-def browser_session(url, browser_handles_signals=True):
-    """Yield (page, visit, verify) inside the guarded proxy and request filter."""
+def browser_session(url, browser_handles_signals=True, logged_in=False):
+    """Yield (page, visit, verify) inside the guarded proxy and request filter.
+
+    Pages are opened without an account. `logged_in` adds the cookies saved by login.py and is
+    used only for a work that asks for a login, so the account is not exposed to every request."""
     try:
         with guarded_proxy() as proxy, sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, proxy={'server': proxy, 'bypass': '<-loopback>'}, args=['--disable-quic', '--disable-background-networking', '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
