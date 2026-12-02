@@ -1,5 +1,6 @@
 """Local background job API for collector.py, used by the web app on the same computer."""
 import hashlib
+import json
 import logging
 import os
 import sqlite3
@@ -174,8 +175,9 @@ def router(allowed_origins):
             # `order` is the listing position. Row ids are not: a rediscovered episode gets a new, higher one.
             items.append({'key': hashlib.sha256(row['url'].encode()).hexdigest()[:24], 'order': listing_order(row['url']),
                           'title': row['title'], 'text': row['content']})
-        found = query(url, 'SELECT intro, keywords FROM info')
-        info = {'intro': found[0]['intro'], 'keywords': found[0]['keywords']} if found else None  # None: not read yet
+        found = query(url, 'SELECT intro, keywords, title, genres FROM info')
+        info = ({'intro': found[0]['intro'], 'keywords': found[0]['keywords'], 'title': found[0]['title'],
+                 'genres': json.loads(found[0]['genres'])} if found else None)  # None: not read yet
         return {'items': items, 'next': last, 'more': len(items) < len(rows), 'info': info}
 
     return routes
