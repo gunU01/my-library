@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
@@ -27,6 +28,7 @@ SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
 EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
 CONTENT_SELECTOR = '.view-scroll ol.text-wrap.no-print font'
+SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or Path(__file__).parent / 'data' / 'session.json')
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
 TIMEOUT = 10_000
 SETTLE_SECONDS = 1.0
@@ -330,6 +332,8 @@ def browser_session(url, browser_handles_signals=True):
                                          handle_sigint=browser_handles_signals, handle_sigterm=browser_handles_signals)
             try:
                 context_options = {'service_workers': 'block', 'accept_downloads': False}
+                if SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
+                    context_options['storage_state'] = str(SESSION_FILE)
                 user_agent = os.getenv('CRAWLER_USER_AGENT', '').strip()
                 if user_agent:
                     context_options['user_agent'] = user_agent
