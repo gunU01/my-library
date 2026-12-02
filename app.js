@@ -240,6 +240,21 @@ const CRAWLER_API_URL = (globalThis.CRAWLER_API_URL ?? 'http://127.0.0.1:8000').
 
 // ---------- bulk collection (needs the crawler server on this computer) ----------
 
+// The server reports "code: message". These codes get a plain explanation; null keeps the server's own message.
+const COLLECT_ERRORS = {
+  login_required: null,
+  selector_timeout: '회차 목록이나 본문을 찾지 못했습니다. 작품 페이지 주소가 맞는지 확인하세요. 사이트 구조가 바뀌었을 수도 있습니다.',
+  empty_content: '회차 목록이나 본문이 비어 있습니다. 작품 페이지 주소가 맞는지 확인하세요.',
+  access_denied: '사이트가 접근을 막았습니다. 로그인이 필요한 작품인지 확인하세요.',
+  navigation_error: '페이지를 열지 못했습니다. 인터넷 연결을 확인하고 다시 시작하세요.',
+  operation_timeout: '시간이 너무 오래 걸려 멈췄습니다. 다시 시작하면 이어받습니다.',
+  http_error: '사이트가 오류 응답을 보냈습니다. 잠시 뒤 다시 시작하세요.',
+};
+function explainError(text) {
+  const [, code, rest] = /^(\w+): ([\s\S]*)$/.exec(text) ?? [];
+  return Object.hasOwn(COLLECT_ERRORS, code) ? COLLECT_ERRORS[code] ?? rest : text;
+}
+
 const COLLECT_REASONS = {
   finished: '목록의 회차를 모두 처리했습니다.',
   limit_reached: '정한 수만큼 수집했습니다.',
@@ -328,7 +343,7 @@ async function collectScreen() {
     message.textContent = data.discovered
       ? `${state} 발견 ${data.discovered} · 제한 ${data.limit ?? limit.value} · 완료 ${data.completed} · 대기 ${data.pending} · 실패 ${data.failed} · 차단 ${data.blocked}${listing ? '' : ` · ${percent}%`}`
       : state;
-    detail.textContent = !data.active && data.last_error ? `마지막 오류: ${data.last_error}` : '';
+    detail.textContent = !data.active && data.last_error ? `마지막 오류: ${explainError(data.last_error)}` : '';
     start.disabled = data.active;
     stop.disabled = !data.active;
     unblock.hidden = data.active || !data.blocked || Boolean(data.last_error?.startsWith('anti_bot:'));
