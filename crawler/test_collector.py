@@ -621,6 +621,27 @@ def test_captcha_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypa
     assert again.opened == 0 and statuses(tmp_path)[0] == 'BLOCKED'
 
 
+def test_redirect_to_a_captcha_screen_is_reported_as_captcha_required(tmp_path, monkeypatch):
+    monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
+    requested = []
+    pages = {LIST_URL: (200, FIXTURE), FIRST: (200, '<script>location.replace("/check")</script>'),
+             'https://example.com/check': (200, '<p>자동입력 방지 문자를 입력하세요</p>'), SECOND: (200, CONTENT)}
+    with fixture_source(pages, requested) as source:
+        result = run(tmp_path, source)
+    assert result['reason'] == 'blocked' and SECOND not in requested
+    assert records(tmp_path)[0]['error'].startswith('captcha_required:')
+
+
+def test_redirect_to_an_unknown_page_names_only_its_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
+    pages = {LIST_URL: (200, FIXTURE), FIRST: (200, '<script>location.replace("/somewhere?token=secret")</script>'),
+             'https://example.com/somewhere?token=secret': (200, '<p>hello</p>'), SECOND: (200, CONTENT)}
+    with fixture_source(pages, []) as source:
+        run(tmp_path, source)
+    error = records(tmp_path)[0]['error']
+    assert error.startswith('access_denied:') and '/somewhere' in error and 'secret' not in error
+
+
 def test_login_wall_is_reported_as_login_required(tmp_path, monkeypatch):
     monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
     monkeypatch.setattr(crawler, 'SESSION_FILE', tmp_path / 'none.json')  # no saved login: the wall is final
