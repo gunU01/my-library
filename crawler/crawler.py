@@ -258,7 +258,7 @@ def restriction_signal(page, address):
     try:
         current = urlsplit(page.url)
         if current.scheme == 'https' and current.path != urlsplit(address).path:
-            return '다른 경로로 이동'
+            return f'다른 경로로 이동: {current.path}'  # the path only: a query may hold a token
         if page.locator('input[type=password]:visible').count() > 0:
             return '비밀번호 입력란'
     except PlaywrightError:
@@ -425,7 +425,12 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                         if origin(page.url) != origin(url):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
                         if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
-                            raise wall('다른 경로로 이동')
+                            # A redirect away from the viewer is often a captcha or login screen. Only its path is reported.
+                            if captcha_wall(page):
+                                raise CrawlError('captcha_required', CAPTCHA_REQUIRED)
+                            if login_wall(page):
+                                raise CrawlError('login_required', LOGIN_REQUIRED)
+                            raise wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
 
                     yield page, visit, verify
                 finally:
