@@ -163,8 +163,10 @@ function missingInfo(work, info, known = []) {
 
 // Episodes from the local collector get an id made from their source, so importing again, or
 // importing on a second device and syncing, never adds the same episode twice. Existing ones
-// are left as they are because the reader may have edited them. Returns the whole new list: a
-// missing episode goes next to its neighbors in listing order (`order`), not at the end.
+// keep their text because the reader may have edited them. Returns the whole new list: a missing
+// episode goes next to its neighbors in listing order (`order`), not at the end, and collected
+// episodes that an earlier import left out of order are put back. Episodes without a known order
+// (typed by hand, or imported before the order was sent) keep their places.
 function newCollected(episodes, items, added) {
   const result = [...episodes];
   const sorted = [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
@@ -179,6 +181,10 @@ function newCollected(episodes, items, added) {
     for (let j = i + 1; at < 0 && j < sorted.length; j++) at = position(sorted[j]);
     result.splice(at < 0 ? result.length : at, 0, { id: 'crawl-' + item.key, added, title: item.title, text: item.text });
   });
+  const orderOf = new Map(items.filter(item => item.order != null).map(item => ['crawl-' + item.key, item.order]));
+  const slots = result.flatMap((e, i) => orderOf.has(e.id) ? [i] : []);
+  const inOrder = slots.map(i => result[i]).sort((a, b) => orderOf.get(a.id) - orderOf.get(b.id));
+  slots.forEach((slot, n) => { result[slot] = inOrder[n]; });
   return result;
 }
 
