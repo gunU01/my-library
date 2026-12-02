@@ -244,6 +244,7 @@ const CRAWLER_API_URL = (globalThis.CRAWLER_API_URL ?? 'http://127.0.0.1:8000').
 const COLLECT_ERRORS = {
   login_required: null,
   session_expired: null,
+  defender_redirect: '사이트가 확인 화면으로 보냈습니다. 몇 번 시간을 두고 다시 확인했지만 계속되어 멈췄습니다. 잠시 뒤 다시 시작하세요.',
   captcha_required: null,
   selector_timeout: '회차 목록이나 본문을 찾지 못했습니다. 작품 페이지 주소가 맞는지 확인하세요. 사이트 구조가 바뀌었을 수도 있습니다.',
   empty_content: '회차 목록이나 본문이 비어 있습니다. 작품 페이지 주소가 맞는지 확인하세요.',

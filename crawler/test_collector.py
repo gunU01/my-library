@@ -647,7 +647,33 @@ def test_limit_takes_the_first_episodes_of_a_newest_first_listing(tmp_path):
     assert [r['title'] for r in records(tmp_path)] == ['1 화', '2 화', '3 화', '4 화']
 
 
-def test_anti_bot_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypatch):
+def defender():
+    return crawler.CrawlError('defender_redirect', 'viewer sent to /defender')
+
+
+def test_a_defender_redirect_is_retried_after_a_long_wait(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector.random, 'uniform', lambda low, high: high)
+    link = episodes(1)[0]['link']
+    waits = []
+    source = FakeSource(episodes(1), {link: [defender()]})
+    run(tmp_path, source, wait=waits.append)
+    assert waits == [collector.DEFENDER_WAIT[1]] and statuses(tmp_path) == ['COMPLETED'] and source.fetched.count(link) == 2
+
+
+def test_a_repeated_defender_redirect_stops_after_the_bounded_retries(tmp_path):
+    first = episodes(2)[0]['link']
+    source = FakeSource(episodes(2), {first: [defender() for _ in range(9)]})
+    waits = []
+    result = run(tmp_path, source, wait=waits.append)
+    assert result['reason'] == 'blocked' and len(waits) == collector.DEFENDER_RETRIES
+    assert source.fetched == [first] * (collector.DEFENDER_RETRIES + 1)  # nothing else is requested
+    assert statuses(tmp_path) == ['BLOCKED', 'PENDING'] and records(tmp_path)[0]['error'].startswith('defender_redirect:')
+    again = FakeSource(episodes(2))
+    run(tmp_path, again, unblock=True)  # a person who checked the site may resume by hand
+    assert again.opened == 1 and statuses(tmp_path) == ['COMPLETED', 'COMPLETED']
+
+
+def test_redirect_to_defender_is_reported_by_the_real_session(tmp_path, monkeypatch):
     monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
     requested = []
     pages = {LIST_URL: (200, FIXTURE), FIRST: (200, '<script>location.replace("/defender")</script>'),
@@ -655,10 +681,8 @@ def test_anti_bot_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeyp
     with fixture_source(pages, requested) as source:
         result = run(tmp_path, source)
     assert result['reason'] == 'blocked' and SECOND not in requested
-    assert records(tmp_path)[0]['error'].startswith('anti_bot:')
-    again = FakeSource(episodes(1))
-    assert run(tmp_path, again, unblock=True)['reason'] == 'blocked'
-    assert again.opened == 0 and statuses(tmp_path)[0] == 'BLOCKED'
+    assert requested.count(FIRST) == collector.DEFENDER_RETRIES + 1
+    assert records(tmp_path)[0]['error'].startswith('defender_redirect:')
 
 
 def test_captcha_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypatch):

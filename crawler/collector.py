@@ -27,6 +27,8 @@ MAX_EPISODES = 1000
 MAX_RETRIES = 3
 BACKOFF_SECONDS = 2  # 2, 4, 8, each stretched by up to JITTER
 JITTER = 0.5
+DEFENDER_RETRIES = 2  # a /defender redirect may be a site glitch: wait and look again this many times, then stop
+DEFENDER_WAIT = (120, 240)
 LISTING_TTL = 3600  # a listing read this recently is not scrolled again
 MAX_RETRY_AFTER = 60  # a longer request from the site is not waited out inside a run
 PACE_SECONDS = (5, 20)  # random pause before each episode request
@@ -255,7 +257,7 @@ def discover(source, stop, wait):
         except CrawlError as exc:
             if stop.is_set():
                 return None, 'interrupted', None
-            if exc.code in RESTRICTIONS:
+            if exc.code in RESTRICTIONS or exc.code == 'defender_redirect':
                 event('access_restricted', logging.ERROR, stage='discovery', code=exc.code, error=str(exc))
                 return None, 'blocked', str(exc)
             delay = retry_delay(attempt, exc.retry_after) if exc.transient else None
@@ -336,6 +338,19 @@ def run_tasks(store, source, limit, stop, wait):
                 raise
             code = getattr(exc, 'code', 'browser_error')
             message = f'{code}: {exc}' if isinstance(exc, CrawlError) else '브라우저 처리 실패'
+            if code == 'defender_redirect':
+                if task['retry_count'] < DEFENDER_RETRIES:
+                    delay = round(random.uniform(*DEFENDER_WAIT), 2)
+                    store.set_status(task_id, 'PENDING', message, retry=True)
+                    event('retry', logging.WARNING, id=task_id, attempt=task['retry_count'] + 1, delay=delay, error=message)
+                    wait(delay)
+                    if stop.is_set():
+                        return 'interrupted'
+                    continue
+                store.set_status(task_id, 'BLOCKED', message)  # not anti_bot: a person who checked the site may --unblock
+                event('access_restricted', logging.ERROR, id=task_id, error=message)
+                report(store, limit)
+                return 'blocked'
             if code in RESTRICTIONS:
                 store.set_status(task_id, 'BLOCKED', message)
                 event('access_restricted', logging.ERROR, id=task_id, error=message)

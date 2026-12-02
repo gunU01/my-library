@@ -271,6 +271,18 @@ def captcha_wall(page):
     return any(sign in text for sign in CAPTCHA_TEXT)
 
 
+DEFENDER_PATH = '/defender'
+DEFENDER_MESSAGE = '사이트가 확인 화면(/defender)으로 보냈습니다. 사이트 오류일 수도 있어 시간을 두고 다시 확인합니다. 확인 화면을 넘기려고 하지는 않습니다.'
+
+
+def defender_redirect(page):
+    """True when the site sent the visit to its own /defender page. Only noted: the page is never opened further or passed."""
+    try:
+        return urlsplit(page.url).path.startswith(DEFENDER_PATH)
+    except PlaywrightError:
+        return False
+
+
 def restriction_signal(page, address):
     """Describe a generic sign of an access wall, or return None."""
     try:
@@ -429,6 +441,8 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
                             if exc.code in ('selector_timeout', 'empty_content'):
+                                if defender_redirect(page):
+                                    raise CrawlError('defender_redirect', DEFENDER_MESSAGE) from exc
                                 if captcha_wall(page):
                                     raise CrawlError('captcha_required', CAPTCHA_REQUIRED) from exc
                                 if login_wall(page):
@@ -444,6 +458,8 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
                         if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
                             # A redirect away from the viewer is often a captcha or login screen. Only its path is reported.
+                            if defender_redirect(page):
+                                raise CrawlError('defender_redirect', DEFENDER_MESSAGE)
                             if captcha_wall(page):
                                 raise CrawlError('captcha_required', CAPTCHA_REQUIRED)
                             if login_wall(page):
