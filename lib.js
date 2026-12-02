@@ -140,6 +140,15 @@ function isBackup(data) {
     w.episodes.every(e => str(e?.id) && str(e.title) && str(e.text)));
 }
 
+// A work can have several genres. `genres` holds them all; `genre` keeps the first for older
+// versions of the app. If only `genre` was changed (by an older version), that change wins.
+function genresOf(work) {
+  const list = [...new Set((Array.isArray(work?.genres) ? work.genres : []).filter(Boolean))];
+  if (list.length && list[0] === work.genre) return list;
+  return work?.genre ? [work.genre] : [];
+}
+const genreFields = genres => ({ genre: genres[0] ?? '', genres: [...genres] });
+
 // Episodes from the local collector get an id made from their source, so importing again, or
 // importing on a second device and syncing, never adds the same episode twice. Existing ones
 // are left as they are because the reader may have edited them. Returns the whole new list: a
@@ -175,4 +184,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
