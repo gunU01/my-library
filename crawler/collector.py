@@ -59,7 +59,13 @@ class Store:
         with self.db:
             self.db.execute('CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY CHECK (id = 1), source_url TEXT NOT NULL)')
             # One row once the work page was read, even when it had no summary or keywords: it is read only once.
-            self.db.execute('CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL)')
+            self.db.execute('''CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL,
+                title TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '[]')''')
+            if 'title' not in {row[1] for row in self.db.execute('PRAGMA table_info(info)')}:
+                # Saved before the title and genres were read: add them and read the page once more.
+                self.db.execute("ALTER TABLE info ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+                self.db.execute("ALTER TABLE info ADD COLUMN genres TEXT NOT NULL DEFAULT '[]'")
+                self.db.execute('DELETE FROM info')
             self.db.execute(f'''CREATE TABLE IF NOT EXISTS episodes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 url TEXT NOT NULL UNIQUE,
@@ -105,7 +111,8 @@ class Store:
 
     def set_info(self, info):
         with self.db:
-            self.db.execute('INSERT OR IGNORE INTO info (id, intro, keywords) VALUES (1, ?, ?)', (info['intro'], info['keywords']))
+            self.db.execute('INSERT OR IGNORE INTO info (id, intro, keywords, title, genres) VALUES (1, ?, ?, ?, ?)',
+                            (info['intro'], info['keywords'], info.get('title', ''), json.dumps(info.get('genres', []), ensure_ascii=False)))
 
     def requeue_failed(self, skip):
         """Put FAILED rows not in `skip` back in the queue and return their ids. BLOCKED rows are never touched."""
@@ -237,7 +244,8 @@ def read_info(store, session):
         event('info_failed', logging.WARNING, error=str(getattr(exc, 'code', type(exc).__name__)))
         return
     store.set_info(info)
-    event('info_saved', has_intro=bool(info['intro']), keywords=len([k for k in info['keywords'].split(',') if k.strip()]))
+    event('info_saved', has_intro=bool(info['intro']), has_title=bool(info.get('title')),
+          keywords=len([k for k in info['keywords'].split(',') if k.strip()]), genres=len(info.get('genres', [])))
 
 
 def run_tasks(store, source, limit, stop, wait):

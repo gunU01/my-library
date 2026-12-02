@@ -413,44 +413,59 @@ def fixture_source(pages, requested):
 def info_rows(tmp_path):
     db = sqlite3.connect(tmp_path / 'job.db')
     try:
-        return [tuple(r) for r in db.execute('SELECT intro, keywords FROM info')]
+        return [tuple(r) for r in db.execute('SELECT intro, keywords, title, genres FROM info')]
     finally:
         db.close()
 
 
 def test_book_info_is_read_only_the_first_time(tmp_path):
-    first = FakeSource(episodes(2), info={'intro': 'about', 'keywords': 'a, b'})
+    first = FakeSource(episodes(2), info={'intro': 'about', 'keywords': 'a, b', 'title': 'Name', 'genres': ['패러디']})
     run(tmp_path, first, limit=1)
-    assert first.info_calls == 1 and info_rows(tmp_path) == [('about', 'a, b')]
-    later = FakeSource(episodes(2), info={'intro': 'changed', 'keywords': 'z'})
+    assert first.info_calls == 1 and info_rows(tmp_path) == [('about', 'a, b', 'Name', '["패러디"]')]
+    later = FakeSource(episodes(2), info={'intro': 'changed', 'keywords': 'z', 'title': 'Other', 'genres': []})
     run(tmp_path, later)
-    assert later.info_calls == 0 and info_rows(tmp_path) == [('about', 'a, b')]
+    assert later.info_calls == 0 and info_rows(tmp_path) == [('about', 'a, b', 'Name', '["패러디"]')]
 
 
 def test_work_without_info_is_skipped_and_not_asked_again(tmp_path):
-    first = FakeSource(episodes(1), info={'intro': '', 'keywords': ''})
+    nothing = {'intro': '', 'keywords': '', 'title': '', 'genres': []}
+    first = FakeSource(episodes(1), info=nothing)
     run(tmp_path, first)
-    assert first.info_calls == 1 and info_rows(tmp_path) == [('', '')]
-    later = FakeSource(episodes(2), info={'intro': 'new', 'keywords': 'x'})
+    assert first.info_calls == 1 and info_rows(tmp_path) == [('', '', '', '[]')]
+    later = FakeSource(episodes(2), info={'intro': 'new', 'keywords': 'x', 'title': 'T', 'genres': ['BL']})
     run(tmp_path, later)
-    assert later.info_calls == 0 and info_rows(tmp_path) == [('', '')]
+    assert later.info_calls == 0 and info_rows(tmp_path) == [('', '', '', '[]')]
 
 
 def test_failing_info_does_not_stop_the_collection(tmp_path):
     broken = FakeSource(episodes(2), info=crawler.CrawlError('navigation_error', 'page changed', transient=True))
     assert run(tmp_path, broken)['completed'] == 2 and info_rows(tmp_path) == []
-    retry = FakeSource(episodes(2), info={'intro': 'late', 'keywords': ''})
+    retry = FakeSource(episodes(2), info={'intro': 'late', 'keywords': '', 'title': 'T', 'genres': []})
     run(tmp_path, retry)
-    assert retry.info_calls == 1 and info_rows(tmp_path) == [('late', '')]
+    assert retry.info_calls == 1 and info_rows(tmp_path) == [('late', '', 'T', '[]')]
+
+
+def test_info_saved_by_an_older_version_is_read_again(tmp_path):
+    # Before the title and genres were read, the table had two columns and a row for a checked page.
+    db = sqlite3.connect(tmp_path / 'job.db')
+    db.execute('CREATE TABLE info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL)')
+    db.execute("INSERT INTO info VALUES (1, 'old', 'old')")
+    db.commit()
+    db.close()
+    source = FakeSource(episodes(1), info={'intro': 'fresh', 'keywords': 'k', 'title': 'T', 'genres': ['BL']})
+    run(tmp_path, source)
+    assert source.info_calls == 1 and info_rows(tmp_path) == [('fresh', 'k', 'T', '["BL"]')]
 
 
 INFO_PAGE = FIXTURE + '''<div class="keyword"><div class="inner">
 <a data-id="book-detail-keyword" href="/s?w=1">원피스</a><a data-id="book-detail-keyword" href="/s?w=2"> 둘클 </a>
 <a data-id="book-detail-keyword" href="/s?w=3">원피스</a><a data-id="other" href="/s?w=4">not a keyword</a></div></div>
-<div class="book-summary"><p>첫 줄<br>둘째 줄</p></div>'''
+<div class="book-summary"><p>첫 줄<br>둘째 줄</p></div>
+<div class="book-info"><div class="sort"><div class="items"><span>패러디</span><span><b>연재중</b></span></div></div>
+<div class="title">[원피스]   우리 친구지?</div></div>'''
 
 
-@pytest.mark.parametrize('page, expected', [(INFO_PAGE, ('첫 줄\n둘째 줄', '원피스, 둘클')), (FIXTURE, ('', ''))])
+@pytest.mark.parametrize('page, expected', [(INFO_PAGE, ('첫 줄\n둘째 줄', '원피스, 둘클', '[원피스] 우리 친구지?', '["패러디", "연재중"]')), (FIXTURE, ('', '', '', '[]'))])
 def test_info_is_read_from_the_work_page(tmp_path, page, expected):
     sent = SECOND.replace("'", '%27')
     with fixture_source({LIST_URL: (200, page), FIRST: (200, CONTENT), sent: (200, CONTENT)}, []) as source:
