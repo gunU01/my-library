@@ -18,6 +18,9 @@ EPISODE_SELECTOR = '.book-chapter-content .book-episode-box .episode-list'
 TITLE_SELECTOR = '.book-subtitle'
 LINK_SELECTOR = '.episode-items a[href][data-cid]'
 LINK_TITLE_SELECTOR = '.chapter-tt'
+SUMMARY_SELECTOR = '.book-summary p'
+KEYWORD_SELECTOR = '.keyword .inner a[data-id="book-detail-keyword"]'
+MAX_INTRO_CHARS = 20_000
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
 EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
@@ -286,6 +289,16 @@ def extract_episodes(page):
         log.debug('회차 발견: %s', row['title'])
     log.info('DOM 링크 %d개 / 유효 회차 %d개', len(data), len(episodes))
     return episodes
+
+
+def extract_book_info(page):
+    """The work's summary and keywords from its page. Both are empty strings when the page has none."""
+    data = page.evaluate('''([summary, keyword]) => ({
+        intro: Array.from(document.querySelectorAll(summary), el => (el.innerText || el.textContent || '').trim()).filter(Boolean).join('\\n'),
+        keywords: Array.from(document.querySelectorAll(keyword), el => (el.textContent || '').trim()).filter(Boolean) })''',
+        [SUMMARY_SELECTOR, KEYWORD_SELECTOR])
+    keywords = list(dict.fromkeys(' '.join(k.split()) for k in data['keywords'] if k.strip()))
+    return {'intro': data['intro'][:MAX_INTRO_CHARS], 'keywords': ', '.join(keywords)}
 
 
 def oldest_first(episodes):

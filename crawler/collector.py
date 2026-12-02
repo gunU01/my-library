@@ -58,6 +58,8 @@ class Store:
         self.db.execute('PRAGMA synchronous=FULL')
         with self.db:
             self.db.execute('CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY CHECK (id = 1), source_url TEXT NOT NULL)')
+            # One row once the work page was read, even when it had no summary or keywords: it is read only once.
+            self.db.execute('CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL)')
             self.db.execute(f'''CREATE TABLE IF NOT EXISTS episodes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 url TEXT NOT NULL UNIQUE,
@@ -97,6 +99,13 @@ class Store:
             # An anti-bot screen is not something to retry past, so those rows stay blocked.
             return self.db.execute("UPDATE episodes SET status = 'PENDING', error = NULL WHERE status = 'BLOCKED' "
                                    "AND COALESCE(error, '') NOT LIKE 'anti_bot:%'").rowcount
+
+    def info_known(self):
+        return self.db.execute('SELECT 1 FROM info').fetchone() is not None
+
+    def set_info(self, info):
+        with self.db:
+            self.db.execute('INSERT OR IGNORE INTO info (id, intro, keywords) VALUES (1, ?, ?)', (info['intro'], info['keywords']))
 
     def requeue_failed(self, skip):
         """Put FAILED rows not in `skip` back in the queue and return their ids. BLOCKED rows are never touched."""
@@ -164,6 +173,9 @@ def browser_source(url):
                 verify()
                 return found
 
+            def info(self):
+                return crawler.extract_book_info(page)  # the work page is still open after discover()
+
             def fetch(self, link):
                 visit(link, crawler.CONTENT_SELECTOR, time.monotonic() + VISIT_TIMEOUT)
                 text = crawler.extract_content(page)
@@ -212,6 +224,20 @@ def report(store, limit):
     target = min(limit, counts['discovered'])
     percent = round(min(counts['completed'], target) * 100 / target, 1) if target else 0.0
     event('progress', limit=limit, percent=percent, **counts)
+
+
+def read_info(store, session):
+    """Read the summary and keywords once. A work without any is recorded too, so it is not asked again."""
+    reader = getattr(session, 'info', None)
+    if reader is None or store.info_known():
+        return
+    try:
+        info = reader()
+    except (CrawlError, crawler.PlaywrightError) as exc:  # not worth stopping the episodes; the next run tries again
+        event('info_failed', logging.WARNING, error=str(getattr(exc, 'code', type(exc).__name__)))
+        return
+    store.set_info(info)
+    event('info_saved', has_intro=bool(info['intro']), keywords=len([k for k in info['keywords'].split(',') if k.strip()]))
 
 
 def run_tasks(store, source, limit, stop, wait):
@@ -317,6 +343,7 @@ def collect(url, db_path, limit, unblock=False, source=browser_source, stop=None
                         if found is not None:
                             store.add(found)
                             event('discovered', in_listing=len(found), **store.counts())
+                            read_info(store, session)
                             reason = run_tasks(store, session, limit, stop, wait)
                 except Exception as exc:
                     # After a stop request, errors from closing a signalled browser are expected.
