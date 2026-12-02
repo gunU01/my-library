@@ -149,6 +149,15 @@ function genresOf(work) {
 }
 const genreFields = genres => ({ genre: genres[0] ?? '', genres: [...genres] });
 
+// The summary and keywords read from the work's page. Only fields the reader left empty are filled,
+// so anything written by hand is never replaced.
+function missingInfo(work, info) {
+  const patch = {};
+  if (info?.intro && !work.intro?.trim()) patch.intro = info.intro;
+  if (info?.keywords && !work.keywords?.trim()) patch.keywords = info.keywords;
+  return patch;
+}
+
 // Episodes from the local collector get an id made from their source, so importing again, or
 // importing on a second device and syncing, never adds the same episode twice. Existing ones
 // are left as they are because the reader may have edited them. Returns the whole new list: a
@@ -184,4 +193,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };

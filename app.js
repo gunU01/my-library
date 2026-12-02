@@ -270,10 +270,11 @@ async function collectorRequest(action, body) {
 // Everything is fetched first, then saved at once: a failed request never leaves half an import.
 async function importCollected(url, workId, title) {
   const items = [];
-  let after = 0, page;
+  let after = 0, page, info = null;
   do {
     page = await collectorRequest('results', { url, after });
     items.push(...page.items);
+    info = info ?? page.info ?? null; // the work's summary and keywords, once the collector has read them
     after = page.next;
   } while (page.more);
   if (!items.length) return { count: 0 };
@@ -283,7 +284,8 @@ async function importCollected(url, workId, title) {
     if (!work) throw new Error('선택한 작품이 없습니다.');
     const episodes = newCollected(work.episodes, items, Date.now());
     const count = episodes.length - work.episodes.length;
-    if (count) await saveWork({ ...work, episodes });
+    const patch = missingInfo(work, info);
+    if (count || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
     return { count, workId: count || workId ? work.id : null };
   });
 }
