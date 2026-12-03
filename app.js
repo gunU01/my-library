@@ -604,15 +604,19 @@ function shelfHeader(active, ...extra) {
   return bar;
 }
 
-// Relation kinds: the colour and line of each on the map. 애정 points both ways, 가족 and 기타 are plain lines,
-// 조력 and 적대 point from the character that names the relation to the other one.
+// Relation kinds: only the colour of the line on the map says what kind of relation it is.
 const REL_TYPES = {
-  애정: { color: '#ff8a98', dash: '', heads: 'both' },
-  조력: { color: '#78b4ff', dash: '', heads: 'dir' },
-  가족: { color: '#a9cf8f', dash: '', heads: 'none' },
-  적대: { color: '#ffb472', dash: '4 4', heads: 'dir' },
-  기타: { color: '#8f8f8f', dash: '', heads: 'none' },
+  애정: { color: '#ff8a98' },
+  조력: { color: '#78b4ff' },
+  가족: { color: '#a9cf8f' },
+  적대: { color: '#ffb472' },
+  기타: { color: '#8f8f8f' },
 };
+// The arrow is set on its own for each relation, seen from the character that names it:
+// none, toward the other character, toward this one, or both.
+const REL_DIRS = [['none', '—', '화살표 없음'], ['to', '→', '상대 쪽'], ['from', '←', '나 쪽'], ['both', '↔', '양쪽']];
+// Relations saved before arrows were set one by one: the old kinds decided them.
+const legacyDir = type => ({ 애정: 'both', 조력: 'to', 적대: 'to' })[type] ?? 'none';
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
 
 // Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
@@ -742,8 +746,11 @@ async function mapScreen() {
     const type = REL_TYPES[r.type] ? r.type : '기타';
     const [a, b] = [c.id, r.to].sort();
     const key = `${a}|${b}|${type}`;
-    const edge = edges.get(key) ?? { a, b, type, dirs: new Set(), labels: [] };
-    edge.dirs.add(c.id === a ? 'ab' : 'ba');
+    const edge = edges.get(key) ?? { a, b, type, headA: false, headB: false, labels: [] };
+    const dir = r.dir ?? legacyDir(type);
+    const [atOther, atOwner] = c.id === a ? ['headB', 'headA'] : ['headA', 'headB'];
+    if (dir === 'to' || dir === 'both') edge[atOther] = true;
+    if (dir === 'from' || dir === 'both') edge[atOwner] = true;
     if (r.label && !edge.labels.includes(r.label)) edge.labels.push(r.label);
     edges.set(key, edge);
   }
@@ -851,7 +858,6 @@ async function mapScreen() {
   // Lines: curved a little when two characters share more than one relation, with arrowheads by kind.
   const defs = el('defs');
   for (const [type, style] of Object.entries(REL_TYPES)) {
-    if (style.heads === 'none') continue;
     defs.append(el('marker', { id: 'arrow-' + type, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
       el('path', { d: 'M0,0 L10,5 L0,10 z', fill: style.color })));
   }
@@ -885,11 +891,8 @@ async function mapScreen() {
     const bend = (k - (m - 1) / 2) * 34;
     const cx = (sx + ex) / 2 - uy * bend, cy = (sy + ey) / 2 + ux * bend;
     const attrs = { d: `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`, class: 'mapedge', stroke: style.color, fill: 'none' };
-    if (style.dash) attrs['stroke-dasharray'] = style.dash;
-    const toB = style.heads === 'both' || (style.heads === 'dir' && e.dirs.has('ab'));
-    const toA = style.heads === 'both' || (style.heads === 'dir' && e.dirs.has('ba'));
-    if (toB) attrs['marker-end'] = `url(#arrow-${e.type})`;
-    if (toA) attrs['marker-start'] = `url(#arrow-${e.type})`;
+    if (e.headB) attrs['marker-end'] = `url(#arrow-${e.type})`;
+    if (e.headA) attrs['marker-start'] = `url(#arrow-${e.type})`;
     const word = e.labels.length ? e.labels.join(' / ') : e.type === '기타' ? '' : e.type;
     const [wx, wy] = word ? wordSpot(sx, sy, cx, cy, ex, ey, word) : [0, 0];
     const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' }, el('path', attrs),
@@ -920,10 +923,8 @@ async function mapScreen() {
   const usedTypes = Object.keys(REL_TYPES).filter(type => [...edges.values()].some(e => e.type === type));
   const legend = h('div', { className: 'maplegend' }, ...usedTypes.map(type => {
     const style = REL_TYPES[type];
-    const sample = el('svg', { viewBox: '0 0 36 12', width: 36, height: 12, 'aria-hidden': 'true' },
-      el('line', { x1: 3, y1: 6, x2: style.heads === 'none' ? 33 : 28, y2: 6, stroke: style.color, 'stroke-width': 1.4, ...(style.dash ? { 'stroke-dasharray': style.dash } : {}) }),
-      style.heads !== 'none' ? el('path', { d: 'M28,2.5 L35,6 L28,9.5 z', fill: style.color }) : null,
-      style.heads === 'both' ? el('path', { d: 'M8,2.5 L1,6 L8,9.5 z', fill: style.color }) : null);
+    const sample = el('svg', { viewBox: '0 0 30 12', width: 30, height: 12, 'aria-hidden': 'true' },
+      el('line', { x1: 2, y1: 6, x2: 28, y2: 6, stroke: style.color, 'stroke-width': 2, 'stroke-linecap': 'round' }));
     return h('span', {}, sample, type);
   }));
 
@@ -1015,6 +1016,7 @@ async function noteForm(id) {
   };
   const worldIds = new Set(note?.worlds);
   const relations = structuredClone(note?.relations ?? []);
+  for (const r of relations) r.dir ??= legacyDir(r.type);
   let portrait = note?.image ?? '';
   const portraitPick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
     if (!portraitPick.files[0]) return;
@@ -1036,10 +1038,16 @@ async function noteForm(id) {
         chip.style.setProperty('--rel', REL_TYPES[type].color);
         chip.setAttribute('aria-pressed', (r.type || '기타') === type && Boolean(r.type));
         return chip;
-      }))));
+      }),
+      h('span', { className: 'reldirs', role: 'group', ariaLabel: '화살표 방향' }, ...REL_DIRS.map(([dir, mark, name]) => {
+        const chip = button(mark, () => { r.dir = dir; drawCharacter(); }, 'choicebox');
+        chip.title = chip.ariaLabel = name;
+        chip.setAttribute('aria-pressed', r.dir === dir);
+        return chip;
+      })))));
     const related = new Set(relations.map(r => r.to));
     const relPicker = h('div', { className: 'linkpick' }, ...(otherCharacters.length
-      ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { relations.push({ to: n.id, label: '' }); drawCharacter(); }, 'choicebox'))
+      ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { relations.push({ to: n.id, label: '', dir: 'none' }); drawCharacter(); }, 'choicebox'))
       : [h('p', { className: 'hint', textContent: '다른 캐릭터 노트를 만들면 여기서 관계를 이을 수 있어요.' })]));
     characterBox.replaceChildren(
       h('label', { className: 'field', textContent: '소속 세계관' }),
@@ -1049,7 +1057,7 @@ async function noteForm(id) {
       h('div', { className: 'portraitpick' },
         portrait ? h('img', { className: 'portrait', src: portrait, alt: '' }) : h('span', { className: 'portrait empty', textContent: [...(title.value || '?')][0] }),
         button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick),
-      h('label', { className: 'field', textContent: '관계 (종류를 고르면 선 모양이 정해져요: 조력·적대는 이 캐릭터에서 상대로 향해요)' }), ...rows, relPicker);
+      h('label', { className: 'field', textContent: '관계 (종류는 선 색, 화살표는 따로 정해요)' }), ...rows, relPicker);
   };
   // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
   const parts = structuredClone(note?.parts ?? []);
@@ -1265,7 +1273,7 @@ async function noteForm(id) {
     if (pinned) saved.pinned = true;
     if (worldIds.size) saved.worlds = [...worldIds];
     const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
-    if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}) }));
+    if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}), dir: r.dir }));
     if (portrait && kind === '캐릭터') saved.image = portrait;
     if (keywords.length && NOTE_KEYWORDS[kind]) saved.keywords = keywords;
     if (Object.keys(fields).length) saved.fields = fields;

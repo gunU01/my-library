@@ -413,3 +413,7 @@ svg.relmap { display: block; width: 100%; height: auto; transition: width .28s c
 .sheet .kw input[type="text"] { margin-top: 4px; padding: 10px 12px; background: #232323; border-radius: 10px; border: 0; }
 .sheet .kw .tags { margin: 6px 0 4px; }
 li.note small.tagline { color: var(--accent); }
+
+.reldirs { margin-left: auto; display: inline-flex; gap: 4px; }
+.reldirs button.choicebox { min-height: 34px; min-width: 38px; padding: 2px 8px; font-size: 15px; color: var(--sub); }
+.reldirs button.choicebox[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: #ffffff0d; }
