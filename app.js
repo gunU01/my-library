@@ -393,9 +393,10 @@ async function importCollected(url, workId, title, confirm = null) {
   return locked(async () => {
     // A new work is named by the reader, or else by the title on the work's page.
     const name = plainTitle(title || info?.title || '');
-    if (!workId && !name) throw new Error('새 작품 이름을 입력하세요. 작품 페이지에서 제목을 가져오지 못했습니다.');
+    const known = workId ? null : collectedWork(await allWorks(), items);
+    if (!workId && !known && !name) throw new Error('새 작품 이름을 입력하세요. 작품 페이지에서 제목을 가져오지 못했습니다.');
     const work = workId ? await getWork(workId)
-      : { id: newId(), title: name, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
+      : known ?? { id: newId(), title: name, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
     if (!work) throw new Error('선택한 작품이 없습니다.');
     const episodes = newCollected(work.episodes, items, Date.now());
     const count = episodes.length - work.episodes.length;
@@ -403,7 +404,7 @@ async function importCollected(url, workId, title, confirm = null) {
     // A re-sort alone changes nothing in the count, so the order is compared too.
     const reordered = episodes.some((e, i) => e !== work.episodes[i]);
     if (count || reordered || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
-    return { count, reordered, workId: count || workId ? work.id : null, title: work.title };
+    return { count, reordered, workId: count || workId || known ? work.id : null, title: work.title };
   });
 }
 
@@ -458,7 +459,7 @@ async function collectScreen() {
       if (asked !== address()) return;
       sent = data.completed;
       if (!workId && result.workId) { // the new work now exists: keep adding to it
-        target.append(h('option', { value: result.workId, textContent: result.title }));
+        if (![...target.options].some(o => o.value === result.workId)) target.append(h('option', { value: result.workId, textContent: result.title }));
         target.value = result.workId;
         nameRow.hidden = true;
         remember({ workId: result.workId });
