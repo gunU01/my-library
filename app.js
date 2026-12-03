@@ -618,6 +618,8 @@ const REL_DIRS = [['none', '—', '화살표 없음'], ['to', '→', '상대 쪽
 // Relations saved before arrows were set one by one: the old kinds decided them.
 const legacyDir = type => ({ 애정: 'both', 조력: 'to', 적대: 'to' })[type] ?? 'none';
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
+// Lines between a world's factions.
+const FACTION_RELS = { 동맹: '#78b4ff', 적대: '#ffb472', 소속: '#a9cf8f' };
 
 // Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
 // A field is [key, label, oneLine, alwaysShown, question]. The others are added with "+ 칸 추가", answered
@@ -628,7 +630,6 @@ const NOTE_FORMS = {
     ['worldline', '한 줄 소개', true, true],
     ['place', '시대·장소', true, false, '이 세계는 언제, 어디인가요?'],
     ['rules', '규칙과 설정 (마법·기술·법칙)', false, false, '이 세계에서 절대 어길 수 없는 규칙은 무엇인가요?'],
-    ['groups', '세력과 집단', false, false, '이 세계에서 서로 부딪히는 세력이 있나요?'],
     ['terms', '용어', false, false, '이 세계에서만 쓰는 낱말이 있나요?']] },
   캐릭터: { title: ['이름', '캐릭터 이름'], fields: [
     ['charline', '한 줄 소개', true, true],
@@ -683,7 +684,8 @@ let noteTags = new Set(); // keywords picked in the search, all of which a note 
 // Everything a note says, so that one search box finds it by title, text, plot block or linked name.
 function noteText(note, names) {
   return [note.title, note.body, ...(note.keywords ?? []), ...Object.values(note.fields ?? {}),
-    ...(note.parts ?? []).flatMap(part => [part.title, part.desc, ...part.blocks.flatMap(block => [block.title, block.body, ...block.links.map(id => names.get(id))])])]
+    ...(note.parts ?? []).flatMap(part => [part.title, part.desc, ...part.blocks.flatMap(block => [block.title, block.body, ...block.links.map(id => names.get(id))])]),
+    ...(note.factions ?? []).flatMap(f => [f.name, f.desc])]
     .filter(Boolean).join('\n').toLowerCase();
 }
 
@@ -1272,6 +1274,113 @@ async function noteForm(id) {
         button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick),
       h('label', { className: 'field', textContent: '관계 (종류는 선 색, 화살표는 따로 정해요)' }), ...rows, relPicker);
   };
+  // A world's factions: cards joined by lines (ally / enemy / belongs to), drawn as a small diagram under the cards.
+  const FACTION_COLORS = ['#ff8a98', '#78b4ff', '#a9cf8f', '#ffb472', '#c7a6ff', '#7fd6d0', '#e8d37a', '#8f8f8f'];
+  const factions = structuredClone(note?.factions ?? []);
+  if (note?.kind === '세계관' && !factions.length && values.groups?.trim()) {
+    // Text written before factions were cards: each line becomes one card ("name: description").
+    for (const line of values.groups.split(/\\n|\n/).map(l => l.trim()).filter(Boolean)) {
+      const at = line.indexOf(':');
+      factions.push({ id: newId(), name: at > 0 ? line.slice(0, at).trim() : line, desc: at > 0 ? line.slice(at + 1).trim() : '', rels: [] });
+    }
+  }
+  if (factions.length) delete values.groups;
+  const factionBox = h('div', {});
+  const factionMap = h('div', { className: 'factionmap' });
+  const factionNames = [];
+  const factionColor = f => FACTION_COLORS[factions.indexOf(f) % FACTION_COLORS.length];
+  const factionLabel = f => f.name.trim() || '이름 없음';
+  const drawFactionMap = () => {
+    const named = factions.filter(f => f.name.trim());
+    if (named.length < 2) return factionMap.replaceChildren();
+    const NS = 'http://www.w3.org/2000/svg';
+    const s = (tag, attrs = {}, ...kids) => {
+      const node = document.createElementNS(NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+      node.append(...kids.filter(Boolean));
+      return node;
+    };
+    const W = 340, H = 260;
+    const at = new Map(named.map((f, i) => {
+      const angle = -Math.PI / 2 + 2 * Math.PI * i / named.length;
+      return [f.id, { x: W / 2 + Math.cos(angle) * (W / 2 - 62), y: H / 2 + Math.sin(angle) * (H / 2 - 28) }];
+    }));
+    const lines = [];
+    for (const f of named) for (const r of f.rels) {
+      const a = at.get(f.id), b = at.get(r.to);
+      if (!b) continue;
+      const color = FACTION_RELS[r.type] ?? FACTION_RELS.동맹;
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      lines.push(s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: color, 'stroke-width': 1.5, ...(r.type === '적대' ? { 'stroke-dasharray': '5 4' } : {}) }));
+      if (r.type === '소속') {
+        // The arrow points at the faction that is belonged to.
+        const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+        const p = { x: a.x + (b.x - a.x) * .72, y: a.y + (b.y - a.y) * .72 };
+        lines.push(s('polygon', { points: `${p.x + d.x * 7},${p.y + d.y * 7} ${p.x - d.x * 5 - d.y * 5},${p.y - d.y * 5 + d.x * 5} ${p.x - d.x * 5 + d.y * 5},${p.y - d.y * 5 - d.x * 5}`, fill: color }));
+      }
+      lines.push(s('text', { x: mid.x, y: mid.y, fill: color, class: 'factionrel', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, r.type));
+    }
+    const boxes = named.map(f => {
+      const p = at.get(f.id), w = Math.min(130, [...f.name.trim()].length * 13 + 20);
+      return s('g', {}, s('rect', { x: p.x - w / 2, y: p.y - 14, width: w, height: 28, rx: 14, fill: '#161616', stroke: factionColor(f), 'stroke-width': 1.5 }),
+        s('text', { x: p.x, y: p.y, class: 'factionname', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, f.name.trim()));
+    });
+    factionMap.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '세력 관계도' }, ...lines, ...boxes),
+      ...(lines.length ? [] : [h('p', { className: 'hint', textContent: '카드 아래에서 세력끼리 관계를 이으면 선이 생겨요.' })]));
+  };
+  const drawFactions = () => {
+    factionNames.length = 0;
+    const nameOf = id => {
+      const label = h('strong', { textContent: factionLabel(factions.find(f => f.id === id)) });
+      factionNames.push([label, id]);
+      return label;
+    };
+    const card = (f, i) => {
+      // Lines touching this card, from either side. A "belongs to" line reads differently from each end.
+      const mine = factions.flatMap(o => o.rels.filter(r => (o === f && factions.some(x => x.id === r.to)) || r.to === f.id).map(r => ({ owner: o, rel: r })))
+        .filter(({ owner, rel }) => owner !== rel.to);
+      const rows = mine.map(({ owner, rel }) => {
+        const out = owner === f;
+        const otherId = out ? rel.to : owner.id;
+        const chips = [['동맹', '동맹'], ['적대', '적대'], ['소속', out ? '소속 (상대에 속함)' : '거느림 (상대가 속함)']].map(([type, text]) => {
+          const chip = button(text, () => { rel.type = type; drawFactions(); }, 'choicebox');
+          chip.style.setProperty('--rel', FACTION_RELS[type]);
+          chip.setAttribute('aria-pressed', rel.type === type);
+          return chip;
+        });
+        return h('div', { className: 'relrow' }, nameOf(otherId), button('✕', () => { owner.rels.splice(owner.rels.indexOf(rel), 1); drawFactions(); }, 'plain mini'),
+          h('div', { className: 'reltypes' }, ...chips));
+      });
+      const taken = new Set(mine.map(({ owner, rel }) => owner === f ? rel.to : owner.id));
+      const free = factions.filter(o => o !== f && o.name.trim() && !taken.has(o.id));
+      const nameInput = h('input', { type: 'text', value: f.name, placeholder: '세력 이름', ariaLabel: '세력 이름', oninput: event => {
+        f.name = event.target.value;
+        for (const [label, id] of factionNames) if (id === f.id) label.textContent = factionLabel(f);
+        drawFactionMap();
+      } });
+      return h('section', { className: 'faction' },
+        h('div', { className: 'factionhead' },
+          h('i', { className: 'dot', style: `background:${factionColor(f)}` }), nameInput,
+          button('▲', () => { swap(factions, i, -1); drawFactions(); }, 'plain mini'),
+          button('▼', () => { swap(factions, i, 1); drawFactions(); }, 'plain mini'),
+          button('✕', async () => {
+            if ((f.name.trim() || f.desc.trim()) && !await ask(`"${factionLabel(f)}" 세력을 지울까요?`, { ok: '지우기', danger: true })) return;
+            factions.splice(i, 1);
+            for (const o of factions) o.rels = o.rels.filter(r => r.to !== f.id);
+            drawFactions();
+          }, 'plain mini')),
+        h('textarea', { className: 'field', value: f.desc, placeholder: '어떤 세력인가요? (목적·성격·구성원)', ariaLabel: '세력 설명', oninput: event => { f.desc = event.target.value; } }),
+        ...rows,
+        free.length ? h('div', { className: 'linkpick' }, ...free.map(o => button('+ ' + factionLabel(o) + ' 와 잇기', () => { f.rels.push({ to: o.id, type: '동맹' }); drawFactions(); }, 'choicebox'))) : null);
+    };
+    factionBox.replaceChildren(
+      h('label', { className: 'field', textContent: '세력과 집단' }),
+      ...(factions.length ? [] : [h('p', { className: 'hint', textContent: '세계 안의 조직·가문·종족을 카드로 만들고, 서로 동맹·적대·소속으로 이을 수 있어요.' })]),
+      ...factions.map(card),
+      button('+ 세력 추가', () => { factions.push({ id: newId(), name: '', desc: '', rels: [] }); drawFactions(); factionBox.querySelectorAll('.factionhead input')[factions.length - 1].focus(); }, 'plain addfield'),
+      factionMap);
+    drawFactionMap();
+  };
   // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
   const parts = structuredClone(note?.parts ?? []);
   const linkable = all.filter(n => n.id !== note?.id && (n.kind === '캐릭터' || n.kind === '세계관'));
@@ -1439,6 +1548,7 @@ async function noteForm(id) {
     const rest = form.fields.filter(f => !shown.includes(f));
     // The next unanswered question, asked one at a time; it can be skipped.
     drawKeywords();
+    if (kind === '세계관') drawFactions();
     if (kind === '캐릭터') drawCharacter(); // after the title field exists: the portrait placeholder shows its first letter
     const asked = form.fields.find(([key, , , , question]) => question && !values[key]?.trim() && !skipped.has(key));
     const filled = form.fields.filter(([key]) => values[key]?.trim()).length;
@@ -1453,6 +1563,7 @@ async function noteForm(id) {
         if (short) input.type = 'text';
         return [h('label', { htmlFor: 'note-' + key, className: 'field', textContent: label }), input];
       }),
+      kind === '세계관' ? factionBox : null,
       NOTE_KEYWORDS[kind] ? keywordBox : null,
       asked ? questionCard(asked) : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
@@ -1481,7 +1592,7 @@ async function noteForm(id) {
   // Saves the note as it stands. Also used before jumping to a manuscript, so nothing typed is lost.
   const persist = async () => {
     const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
-    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length) { toast('제목이나 내용을 적어주세요.'); return false; }
+    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length && !factions.length) { toast('제목이나 내용을 적어주세요.'); return false; }
     const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
     if (pinned) saved.pinned = true;
     if (worldIds.size) saved.worlds = [...worldIds];
@@ -1491,6 +1602,11 @@ async function noteForm(id) {
     if (keywords.length && NOTE_KEYWORDS[kind]) saved.keywords = keywords;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
+    if (kind === '세계관') {
+      const kept = factions.filter(f => f.name.trim() || f.desc.trim());
+      const alive = new Set(kept.map(f => f.id));
+      if (kept.length) saved.factions = kept.map(f => ({ id: f.id, name: f.name.trim(), desc: f.desc.trim(), rels: f.rels.filter(r => alive.has(r.to)) }));
+    }
     await locked(() => saveNote(saved));
     navigator.storage?.persist?.();
     return true;
@@ -1506,6 +1622,14 @@ async function noteForm(id) {
     const lines = [`${title.value.trim() || '제목 없음'} (${kind})`, ''];
     for (const [key, label] of NOTE_FORMS[kind].fields) if (values[key]?.trim()) lines.push(`[${label}]`, values[key].trim(), '');
     if (keywords.length && NOTE_KEYWORDS[kind]) lines.push('[키워드]', keywords.map(k => '#' + k).join(' '), '');
+    if (kind === '세계관' && factions.length) {
+      lines.push('[세력과 집단]');
+      for (const f of factions) {
+        lines.push(`- ${factionLabel(f)}${f.desc.trim() ? ': ' + f.desc.trim() : ''}`);
+        for (const r of f.rels) { const to = factions.find(o => o.id === r.to); if (to) lines.push(`  · ${r.type} → ${factionLabel(to)}`); }
+      }
+      lines.push('');
+    }
     if (kind === '캐릭터') {
       if (worldIds.size) lines.push('[소속 세계관]', [...worldIds].map(nameOf).join(', '), '');
       const rels = relations.filter(r => otherCharacters.some(n => n.id === r.to));
