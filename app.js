@@ -1201,6 +1201,28 @@ async function noteForm(id) {
   const worldChoices = all.filter(n => n.kind === '세계관' && n.id !== noteId);
   const otherCharacters = all.filter(n => n.kind === '캐릭터' && n.id !== noteId);
   let pinned = Boolean(note?.pinned);
+  // A parody points at its source: a world at the original world, a character at the original character.
+  let parentId = note?.parent ?? '';
+  let originId = note?.origin ?? '';
+  const titleOf = id => all.find(n => n.id === id)?.title || '제목 없음';
+  const openNote = async id => {
+    if (!await persist()) return;
+    if (!note) history.replaceState(null, '', '#/note/' + noteId); // coming back opens this note, not a second new one
+    go('#/note/' + id);
+  };
+  const noteLinks = (label, notes) => notes.length ? [h('label', { className: 'field', textContent: label }),
+    h('ul', { className: 'usedin' }, ...notes.map(n => h('li', {}, h('a', { href: '#/note/' + n.id, textContent: n.title || '제목 없음' }))))] : [];
+  const parentBox = h('div', {});
+  const drawParent = () => {
+    const options = all.filter(n => n.kind === '세계관' && n.id !== noteId && n.parent !== noteId);
+    if (!options.some(n => n.id === parentId)) parentId = '';
+    const select = h('select', { className: 'readselect', ariaLabel: '상위 세계관', onchange: () => { parentId = select.value; drawParent(); } },
+      h('option', { value: '', textContent: '없음 (원작이거나 독립된 세계)' }), ...options.map(n => h('option', { value: n.id, textContent: n.title || '제목 없음' })));
+    select.value = parentId;
+    parentBox.replaceChildren(h('label', { className: 'field', textContent: '상위 세계관 (패러디라면 원작)' }), select,
+      parentId ? button(`원작 「${titleOf(parentId)}」 열기 ›`, () => openNote(parentId), 'plain') : null,
+      ...noteLinks('이 세계를 바탕으로 한 세계', all.filter(n => n.kind === '세계관' && n.parent === noteId)));
+  };
   let keywords = [...(note?.keywords ?? [])];
   const keywordBox = h('div', { className: 'kw' });
   const hasKeyword = word => keywords.some(k => tagKey(k) === tagKey(word));
@@ -1244,6 +1266,13 @@ async function noteForm(id) {
     const worldPicker = h('div', { className: 'linkpick' }, ...(worldChoices.length
       ? worldChoices.filter(n => !worldIds.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { worldIds.add(n.id); drawCharacter(); }, 'choicebox'))
       : [h('p', { className: 'hint', textContent: '세계관 노트를 먼저 만들면 여기서 고를 수 있어요.' })]));
+    const worldsOf = n => (n.worlds ?? []).map(w => all.find(x => x.id === w)?.title).filter(Boolean).join(', ');
+    const originOptions = otherCharacters.filter(n => n.origin !== noteId);
+    if (!originOptions.some(n => n.id === originId)) originId = '';
+    const originSelect = h('select', { className: 'readselect', ariaLabel: '원작 인물', onchange: () => { originId = originSelect.value; drawCharacter(); } },
+      h('option', { value: '', textContent: '없음 (원작 인물이거나 새 인물)' }),
+      ...originOptions.map(n => h('option', { value: n.id, textContent: (n.title || '제목 없음') + (worldsOf(n) ? ` · ${worldsOf(n)}` : '') })));
+    originSelect.value = originId;
     const rows = relations.filter(r => person(r.to)).map(r => h('div', { className: 'relrow' },
       h('strong', { textContent: person(r.to).title || '제목 없음' }),
       h('input', { type: 'text', value: r.label, placeholder: '관계 (예: 라이벌)', ariaLabel: '관계', oninput: event => { r.label = event.target.value; } }),
@@ -1268,6 +1297,9 @@ async function noteForm(id) {
       h('label', { className: 'field', textContent: '소속 세계관' }),
       h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, () => { worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
       worldPicker,
+      h('label', { className: 'field', textContent: '원작 인물 (패러디 버전이라면)' }), originSelect,
+      originId ? button(`원작 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain') : null,
+      ...noteLinks('이 인물의 패러디 버전', all.filter(n => n.kind === '캐릭터' && n.origin === noteId)),
       h('label', { className: 'field', textContent: '사진 (관계도에 나와요)' }),
       h('div', { className: 'portraitpick' },
         portrait ? h('img', { className: 'portrait', src: portrait, alt: '' }) : h('span', { className: 'portrait empty', textContent: [...(title.value || '?')][0] }),
@@ -1559,7 +1591,7 @@ async function noteForm(id) {
     const rest = form.fields.filter(f => !shown.includes(f));
     // The next unanswered question, asked one at a time; it can be skipped.
     drawKeywords();
-    if (kind === '세계관') drawFactions();
+    if (kind === '세계관') { drawParent(); drawFactions(); }
     if (kind === '캐릭터') drawCharacter(); // after the title field exists: the portrait placeholder shows its first letter
     const asked = form.fields.find(([key, , , , question]) => question && !values[key]?.trim() && !skipped.has(key));
     const filled = form.fields.filter(([key]) => values[key]?.trim()).length;
@@ -1574,6 +1606,7 @@ async function noteForm(id) {
         if (short) input.type = 'text';
         return [h('label', { htmlFor: 'note-' + key, className: 'field', textContent: label }), input];
       }),
+      kind === '세계관' ? parentBox : null,
       kind === '세계관' ? factionBox : null,
       NOTE_KEYWORDS[kind] ? keywordBox : null,
       asked ? questionCard(asked) : null,
@@ -1610,6 +1643,8 @@ async function noteForm(id) {
     const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
     if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}), dir: r.dir }));
     if (portrait && kind === '캐릭터') saved.image = portrait;
+    if (kind === '세계관' && parentId) saved.parent = parentId;
+    if (kind === '캐릭터' && originId) saved.origin = originId;
     if (keywords.length && NOTE_KEYWORDS[kind]) saved.keywords = keywords;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
@@ -1633,6 +1668,8 @@ async function noteForm(id) {
     const lines = [`${title.value.trim() || '제목 없음'} (${kind})`, ''];
     for (const [key, label] of NOTE_FORMS[kind].fields) if (values[key]?.trim()) lines.push(`[${label}]`, values[key].trim(), '');
     if (keywords.length && NOTE_KEYWORDS[kind]) lines.push('[키워드]', keywords.map(k => '#' + k).join(' '), '');
+    if (kind === '세계관' && parentId) lines.push('[상위 세계관]', titleOf(parentId), '');
+    if (kind === '캐릭터' && originId) lines.push('[원작 인물]', titleOf(originId), '');
     if (kind === '세계관' && factions.length) {
       lines.push('[세력과 집단]');
       for (const f of factions) {
