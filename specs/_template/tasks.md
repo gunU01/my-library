@@ -1,5 +1,5 @@
-# NNN 작업
+# NNN Tasks
 
-작업 하나가 커밋 하나다.
+One task is one commit.
 
-- [ ] 1. 할 일 (완료 조건: 1, 검증: 확인 방법)
+- [ ] 1. What to do (acceptance criterion: 1, verify: how to check)

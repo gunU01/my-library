@@ -1,34 +1,34 @@
-# 항상 지키는 규칙
+# Rules that always apply
 
-모든 spec과 plan은 이 규칙을 따른다. 규칙을 바꿔야 하면 구현보다 먼저 이 문서를 고치고 승인받는다.
+Every spec and plan follows these rules. To change a rule, edit this document and get it approved before implementing.
 
-## 데이터
+## Data
 
-- 쓴 글은 조용히 버리지 않는다. 동기화 충돌처럼 둘 중 하나를 고를 수 없으면 둘 다 남긴다.
-- 이미 저장된 IndexedDB 데이터, 백업 파일, 비공개 저장소의 파일은 새 버전에서도 읽혀야 한다.
-- 작품과 노트의 실제 데이터는 브라우저 IndexedDB와 비공개 저장소에만 둔다. 이 저장소는 공개이므로 코드, 명세, 예시, 테스트, 커밋 메시지에 장르, 작품, 캐릭터 이름을 넣지 않는다. 예시가 필요하면 지어낸 자리표시자를 쓴다.
+- Never silently throw away written text. When neither side can be chosen, as in a sync conflict, keep both.
+- Existing IndexedDB data, backup files and files in the private repository must stay readable in new versions.
+- Real work and note data lives only in the browser's IndexedDB and the private repository. This repository is public, so never put genre, work or character names in code, specs, examples, tests or commit messages. Use made-up placeholders when an example is needed.
 
-## 보안
+## Security
 
-- 동기화는 비공개 저장소에만 올린다.
-- 접근 키는 잠긴 형태로만 앱에 담고, 암호는 어디에도 저장하지 않는다.
-- GitHub 요청은 서비스 워커 캐시로 응답하지 않는다.
-- `index.html`의 Content-Security-Policy를 넓히려면 spec에 이유를 적는다.
+- Sync uploads only to a private repository.
+- The access key ships in the app only in locked form, and the passphrase is stored nowhere.
+- GitHub requests are never answered from the service worker cache.
+- To widen the Content-Security-Policy in `index.html`, state the reason in the spec.
 
-## 앱 구조
+## App structure
 
-- 빌드 단계가 없는 정적 웹앱이다. 도구나 외부 라이브러리를 들이려면 spec에 이유를 적는다.
-- 화면과 무관한 순수 로직은 `lib.js`에 두고 `module.exports`로도 쓸 수 있게 유지한다.
-- 앱 파일을 바꾸면 `sw.js`의 `VERSION`을 올린다. 앱 파일을 새로 만들면 `FILES`에도 넣는다.
+- This is a static web app with no build step. To add a tool or external library, state the reason in the spec.
+- Keep pure logic that does not depend on the screen in `lib.js`, usable through `module.exports` as well.
+- When an app file changes, bump `VERSION` in `sw.js`. Add new app files to `FILES` too.
 
-## 실행과 검증
+## Running and verifying
 
-- 화면: `python3 -m http.server 5500 --bind 127.0.0.1` 로 띄운다. 크롤러의 CORS 기본값은 5500과 8000 포트만 허용한다.
-- 크롤러 테스트: `crawler/` 에서 `.venv/bin/python -m pytest -q test_collector.py`. `test_crawler.py`, `test_jobs.py`는 `httpx`가 있어야 돌아간다.
-- JavaScript: 저장소에 테스트가 없다. `node --check <파일>`로 문법을 확인하고, 바뀐 동작은 브라우저에서 확인한다. 확인할 때 실제 데이터를 지우거나 덮어쓰지 않는다.
+- UI: serve with `python3 -m http.server 5500 --bind 127.0.0.1`. The crawler's default CORS list allows only ports 5500 and 8000.
+- Crawler tests: in `crawler/`, run `.venv/bin/python -m pytest -q test_collector.py`. `test_crawler.py` and `test_jobs.py` need `httpx`.
+- JavaScript: the repository has no tests. Check syntax with `node --check <file>` and check changed behavior in the browser. Do not delete or overwrite real data while checking.
 
-## 커밋
+## Commits
 
-- 하위 작업마다 따로 커밋한다.
-- 커밋 메시지는 영어로 쓴다.
-- 푸시는 요청받았을 때만 한다. `main`은 GitHub Pages로 바로 배포된다.
+- Commit each sub-task separately.
+- Write commit messages in English.
+- Push only when asked. `main` deploys straight to GitHub Pages.
