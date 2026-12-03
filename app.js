@@ -795,20 +795,38 @@ async function mapScreen() {
   const W = 480, PAD = 8, CELL_W = 116, CELL_H = 124, TAB = 30;
   const place = (g, top) => {
     const n = g.ids.length;
-    const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * PAD - 30) / CELL_W)));
-    const rows = Math.ceil(n / cols);
-    const box = { x: PAD, y: top, w: W - 2 * PAD, h: TAB + 40 + rows * CELL_H };
     const inside = new Set(g.ids);
     const links = [...edges.values()].filter(e => inside.has(e.a) && inside.has(e.b));
-    const order = [...g.ids].sort((a, b) => degree.get(b) - degree.get(a) || a.localeCompare(b));
-    const mid = [box.x + box.w / 2, box.y + TAB + 20 + (rows * CELL_H) / 2];
-    const pos = new Map(order.map((id, i) => {
-      const row = Math.floor(i / cols), col = i % cols;
-      const inRow = row === rows - 1 ? n - row * cols : cols;
-      return [id, [mid[0] + (col - (inRow - 1) / 2) * CELL_W, box.y + TAB + 40 + row * CELL_H - 18 + (col % 2 ? 34 : 0)]]; // zigzag: three in a row would hide a line behind the middle one
+    const near = new Map(g.ids.map(id => [id, new Set()]));
+    for (const e of links) { near.get(e.a).add(e.b); near.get(e.b).add(e.a); }
+    const order = [...g.ids].sort((a, b) => near.get(b).size - near.get(a).size || degree.get(b) - degree.get(a) || a.localeCompare(b));
+    // Rings: the best connected character in the middle, the ones it is related to around it, then the next ring.
+    // Characters not reachable from the middle start further rings of their own.
+    const layers = [], seen = new Set();
+    for (const start of order) {
+      if (seen.has(start)) continue;
+      let ring = [start];
+      seen.add(start);
+      while (ring.length) {
+        layers.push(ring);
+        const next = [];
+        for (const id of ring) for (const o of [...near.get(id)].sort((a, b) => near.get(b).size - near.get(a).size || a.localeCompare(b))) if (!seen.has(o)) { seen.add(o); next.push(o); }
+        ring = next;
+      }
+    }
+    const radii = [0];
+    for (let k = 1; k < layers.length; k++) radii.push(Math.max(radii[k - 1] + 100, layers[k].length * 100 / (2 * Math.PI)));
+    const reach = radii[radii.length - 1];
+    const box = { x: PAD, y: top, w: W - 2 * PAD, h: TAB + 96 + 2 * reach + 70 };
+    const cx = box.x + box.w / 2, cy = box.y + TAB + 48 + reach;
+    const squeeze = Math.min(1, (box.w / 2 - 60) / Math.max(reach, 1));
+    const pos = new Map();
+    layers.forEach((ring, k) => ring.forEach((id, i) => {
+      const angle = -Math.PI / 2 + k * 0.7 + (2 * Math.PI * i) / ring.length;
+      pos.set(id, [cx + radii[k] * Math.cos(angle) * squeeze, cy + radii[k] * Math.sin(angle)]);
     }));
-    for (let step = 0; step < 280; step++) {
-      const cool = 1 - step / 280;
+    for (let step = 0; step < 300; step++) {
+      const cool = 1 - step / 300;
       const push = new Map(order.map(id => [id, [0, 0]]));
       for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
         const [a, b] = [pos.get(order[i]), pos.get(order[k])];
@@ -820,13 +838,13 @@ async function mapScreen() {
       }
       for (const e of links) {
         const [a, b] = [pos.get(e.a), pos.get(e.b)];
-        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = (d - 120) * 0.04;
+        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = (d - 110) * 0.05;
         push.get(e.a)[0] += dx / d * f; push.get(e.a)[1] += dy / d * f;
         push.get(e.b)[0] -= dx / d * f; push.get(e.b)[1] -= dy / d * f;
       }
       for (const id of order) {
-        const p = pos.get(id), f = push.get(id), pull = 0.003 * (degree.get(id) ?? 0);
-        f[0] += (mid[0] - p[0]) * pull; f[1] += (mid[1] - p[1]) * pull;
+        const p = pos.get(id), f = push.get(id), pull = 0.004 * (degree.get(id) ?? 0);
+        f[0] += (cx - p[0]) * pull; f[1] += (cy - p[1]) * pull;
         p[0] = Math.min(box.x + box.w - 50, Math.max(box.x + 50, p[0] + Math.max(-14, Math.min(14, f[0])) * cool));
         p[1] = Math.min(box.y + box.h - 66, Math.max(box.y + TAB + 30, p[1] + Math.max(-14, Math.min(14, f[1])) * cool));
       }
