@@ -606,11 +606,28 @@ function shelfHeader(active, ...extra) {
 
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
 
+// Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
+const NOTE_FORMS = {
+  플롯: { title: ['제목', '작품이나 이야기 이름'], fields: [
+    ['logline', '한 줄 요약', true], ['setup', '발단'], ['rising', '전개'], ['crisis', '위기'], ['climax', '절정'], ['ending', '결말']] },
+  세계관: { title: ['세계 이름', '예: 아르카디아 대륙'], fields: [
+    ['place', '시대·장소', true], ['rules', '규칙과 설정 (마법·기술·법칙)'], ['groups', '세력과 집단'], ['terms', '용어']] },
+  캐릭터: { title: ['이름', '캐릭터 이름'], fields: [
+    ['role', '역할', true], ['age', '나이·성별', true], ['look', '외모'], ['personality', '성격'], ['past', '과거와 배경'],
+    ['goal', '목표와 욕망'], ['weak', '약점과 결핍'], ['relations', '관계'], ['speech', '말투']] },
+  기타: { title: ['제목', '제목'], fields: [] },
+};
+
+function notePreview(note) {
+  const texts = Object.values(NOTE_FORMS).flatMap(f => f.fields).map(([key]) => note.fields?.[key]);
+  const first = [...texts, note.body].find(t => t?.trim());
+  return first ? first.trim().split('\n')[0] : '';
+}
+
 function noteRow(note) {
-  const preview = note.body.trim().split('\n')[0];
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
     h('strong', { textContent: note.title || '제목 없음' }),
-    h('small', { textContent: [note.kind, preview].filter(Boolean).join(' · ') })));
+    h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') })));
 }
 
 async function notesScreen() {
@@ -641,11 +658,29 @@ async function noteForm(id) {
   const note = id === 'new' ? null : await getNote(id);
   if (id !== 'new' && !note) return notesScreen();
   let kind = note?.kind ?? (NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : NOTE_KINDS[0]);
-  const title = h('input', { type: 'text', id: 'note-title', className: 'subtitle', value: note?.title ?? '', placeholder: '제목' });
-  const body = h('textarea', { id: 'note-body', className: 'body', value: note?.body ?? '', placeholder: '내용을 적어주세요.' });
-  const kindButtons = NOTE_KINDS.map(name => button(name, () => { kind = name; mark(); }, 'choicebox'));
+  // Text typed under one kind stays while the kind is switched back and forth.
+  const values = { ...note?.fields };
+  const title = h('input', { type: 'text', id: 'note-title', className: 'subtitle' });
+  const body = h('textarea', { id: 'note-body', className: 'body', value: note?.body ?? '' });
+  const box = h('div', {});
+  const draw = () => {
+    const form = NOTE_FORMS[kind];
+    title.placeholder = form.title[1];
+    box.replaceChildren(h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
+      ...form.fields.flatMap(([key, label, short]) => {
+        const input = h(short ? 'input' : 'textarea', { id: 'note-' + key, className: 'field', value: values[key] ?? '', oninput: () => { values[key] = input.value; } });
+        if (short) input.type = 'text';
+        return [h('label', { htmlFor: 'note-' + key, className: 'field', textContent: label }), input];
+      }),
+      form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body);
+    body.className = form.fields.length ? 'body memo' : 'body';
+    body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
+  };
+  title.value = note?.title ?? '';
+  const kindButtons = NOTE_KINDS.map(name => button(name, () => { kind = name; mark(); draw(); }, 'choicebox'));
   const mark = () => kindButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === kind));
   mark();
+  draw();
   const remove = note ? button('삭제', async () => {
     if (!await ask(`"${note.title || '제목 없음'}" 노트를 지울까요?${syncNote()}`, { ok: '지우기', danger: true })) return;
     await locked(() => removeNote(note.id));
@@ -653,12 +688,14 @@ async function noteForm(id) {
   }, 'plain') : null;
   const form = h('form', {},
     h('div', { className: 'genrepick' }, ...kindButtons),
-    h('div', { className: 'sheet' }, title, body),
+    h('div', { className: 'sheet' }, box),
     h('div', { className: 'bottombar' }, h('div', {}, remove, h('button', { className: 'primary grow', textContent: '저장' }))));
   form.onsubmit = async event => {
     event.preventDefault();
-    if (!title.value.trim() && !body.value.trim()) return toast('제목이나 내용을 적어주세요.');
+    const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length) return toast('제목이나 내용을 적어주세요.');
     const saved = { id: note?.id ?? newId(), title: title.value.trim(), body: body.value, kind, updated: Date.now() };
+    if (Object.keys(fields).length) saved.fields = fields;
     await locked(() => saveNote(saved));
     navigator.storage?.persist?.();
     location.replace('#/notes');
