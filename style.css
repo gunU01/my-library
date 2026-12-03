@@ -451,5 +451,20 @@ li.note small.tagline { color: var(--accent); }
 .factionrel { font-size: 11px; paint-order: stroke; stroke: #101010; stroke-width: 4px; }
 
 .sheet input[type="text"].factionadd { padding: 10px 12px; background: #232323; border-radius: 8px; border: 0; }
-.faction details summary { min-height: 0; padding: 8px 0 0; }
+button.desctoggle { display: flex; width: 100%; justify-content: flex-start; gap: 8px; min-height: 36px; margin-top: 4px; padding: 6px 2px; border: 0; background: transparent; color: var(--sub); font-size: 13px; text-align: left; }
+.desctoggle i { font-style: normal; display: inline-block; font-size: 11px; width: 12px; }
+.desctoggle[aria-expanded="true"] i { transform: rotate(90deg); }
+.descpreview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; }
+.desctoggle[aria-expanded="true"] .descpreview { visibility: hidden; }
+.descwrap { display: grid; grid-template-rows: 0fr; }
+.descwrap > div { min-height: 0; overflow: hidden; visibility: hidden; }
+.descwrap.open { grid-template-rows: 1fr; }
+.descwrap.open > div { visibility: visible; }
+.sheet .descwrap textarea.field { margin-top: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .descwrap { transition: grid-template-rows .28s cubic-bezier(.2,.7,.2,1); }
+  .descwrap > div { transition: visibility 0s .28s; }
+  .descwrap.open > div { transition-delay: 0s; }
+  .desctoggle i { transition: transform .2s ease; }
+}
 .factionnode, .factionline { cursor: pointer; }
