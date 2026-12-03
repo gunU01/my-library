@@ -314,3 +314,13 @@ li.note > a { flex: 1; min-width: 0; }
 li.note > button { flex: none; color: var(--sub); }
 
 input.notesearch { width: 100%; font: inherit; font-size: 16px; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border: 0; border-radius: 999px; background: #1a1a1a; color: var(--fg); }
+
+.gauge { display: flex; align-items: center; gap: 10px; padding: 12px 0 0; }
+.gauge .bar { flex: 1; height: 6px; border-radius: 3px; background: #2a2a2a; overflow: hidden; }
+.gauge .bar i { display: block; height: 100%; background: var(--accent); }
+.question { margin-top: 16px; padding: 14px; border-radius: 12px; background: #10241a; }
+.question small { color: var(--accent); }
+.question strong { display: block; margin: 6px 0 8px; font-size: 15px; line-height: 1.5; }
+.sheet .question textarea.field, .sheet .question input[type="text"].field { background: #0a1a12; border-radius: 8px; padding: 10px; border: 0; min-height: 4em; }
+.sheet .question input[type="text"].field { min-height: 0; }
+.question .row { margin: 10px 0 0; }

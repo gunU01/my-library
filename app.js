@@ -607,14 +607,27 @@ function shelfHeader(active, ...extra) {
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
 
 // Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
-// A field is [key, label, oneLine, alwaysShown]. The others are added with "+ 칸 추가", or appear once they hold text.
+// A field is [key, label, oneLine, alwaysShown, question]. The others are added with "+ 칸 추가", answered
+// from the question card, or appear once they hold text.
 const NOTE_FORMS = {
   플롯: { title: ['제목', '플롯 이름'], fields: [['logline', '설명', false, true]] },
   세계관: { title: ['세계 이름', '예: 아르카디아 대륙'], fields: [
-    ['worldline', '한 줄 소개', true, true], ['place', '시대·장소', true], ['rules', '규칙과 설정 (마법·기술·법칙)'], ['groups', '세력과 집단'], ['terms', '용어']] },
+    ['worldline', '한 줄 소개', true, true],
+    ['place', '시대·장소', true, false, '이 세계는 언제, 어디인가요?'],
+    ['rules', '규칙과 설정 (마법·기술·법칙)', false, false, '이 세계에서 절대 어길 수 없는 규칙은 무엇인가요?'],
+    ['groups', '세력과 집단', false, false, '이 세계에서 서로 부딪히는 세력이 있나요?'],
+    ['terms', '용어', false, false, '이 세계에서만 쓰는 낱말이 있나요?']] },
   캐릭터: { title: ['이름', '캐릭터 이름'], fields: [
-    ['charline', '한 줄 소개', true, true], ['role', '역할', true], ['age', '나이·성별', true], ['look', '외모'], ['personality', '성격'], ['past', '과거와 배경'],
-    ['goal', '목표와 욕망'], ['weak', '약점과 결핍'], ['relations', '관계'], ['speech', '말투']] },
+    ['charline', '한 줄 소개', true, true],
+    ['role', '역할', true, false, '이 이야기에서 이 인물의 역할은 무엇인가요?'],
+    ['age', '나이·성별', true, false, '몇 살이고, 어떤 사람으로 보이나요?'],
+    ['look', '외모', false, false, '한눈에 알아볼 외모의 특징 하나는 무엇인가요?'],
+    ['personality', '성격', false, false, '친구들은 이 인물을 어떤 사람이라고 할까요?'],
+    ['past', '과거와 배경', false, false, '지금의 모습을 만든 사건이 있다면 무엇인가요?'],
+    ['goal', '목표와 욕망', false, false, '이 인물이 가장 원하는 것은 무엇인가요?'],
+    ['weak', '약점과 결핍', false, false, '가장 들키고 싶지 않은 약점은 무엇인가요?'],
+    ['relations', '관계', false],
+    ['speech', '말투', false, false, '이 인물만의 말버릇이 있나요?']] },
   기타: { title: ['제목', '제목'], fields: [] },
 };
 
@@ -778,6 +791,7 @@ async function noteForm(id) {
   const body = h('textarea', { id: 'note-body', className: 'body', value: note?.body ?? '' });
   const box = h('div', {});
   const added = new Set();
+  const skipped = new Set();
   const chooser = rest => {
     const dialog = h('dialog', { className: 'ask' });
     dialog.append(h('div', {}, h('p', { textContent: '추가할 칸을 고르세요.' }),
@@ -795,17 +809,40 @@ async function noteForm(id) {
   };
   const used = !note ? [] : all.filter(n => n.parts).flatMap(plot => plot.parts.flatMap(part =>
     part.blocks.filter(block => block.links?.includes(note.id)).map(block => ({ plot, part, block }))));
+  const questionCard = ([key, label, short, , question]) => {
+    const answer = h(short ? 'input' : 'textarea', { className: 'field', placeholder: '여기에 답을 적어보세요', ariaLabel: label });
+    if (short) answer.type = 'text';
+    const done = () => {
+      if (!answer.value.trim()) return toast('답을 적거나 건너뛰기를 눌러주세요.');
+      values[key] = answer.value;
+      added.add(key);
+      draw();
+    };
+    return h('div', { className: 'question' },
+      h('small', { textContent: '질문 카드' }),
+      h('strong', { textContent: question }),
+      answer,
+      h('div', { className: 'row' }, button('건너뛰기', () => { skipped.add(key); draw(); }, 'plain grow'), button('답하기', done, 'primary grow')));
+  };
   const draw = () => {
     const form = NOTE_FORMS[kind];
     const shown = form.fields.filter(([key, , , always]) => always || added.has(key) || values[key]?.trim());
     const rest = form.fields.filter(f => !shown.includes(f));
+    // The next unanswered question, asked one at a time; it can be skipped.
+    const asked = form.fields.find(([key, , , , question]) => question && !values[key]?.trim() && !skipped.has(key));
+    const filled = form.fields.filter(([key]) => values[key]?.trim()).length;
     title.placeholder = form.title[1];
-    box.replaceChildren(...[h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
+    box.replaceChildren(...[
+      form.fields.some(f => f[4]) ? h('div', { className: 'gauge', title: '채운 칸' },
+        h('div', { className: 'bar' }, h('i', { style: `width:${Math.round(filled / form.fields.length * 100)}%` })),
+        h('small', { textContent: `완성도 ${filled}/${form.fields.length}` })) : null,
+      h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
       ...shown.flatMap(([key, label, short]) => {
         const input = h(short ? 'input' : 'textarea', { id: 'note-' + key, className: 'field', value: values[key] ?? '', oninput: () => { values[key] = input.value; } });
         if (short) input.type = 'text';
         return [h('label', { htmlFor: 'note-' + key, className: 'field', textContent: label }), input];
       }),
+      asked ? questionCard(asked) : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
       ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
         : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body]),
