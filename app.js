@@ -25,6 +25,7 @@ async function run(mode, action, name = 'works') {
   });
 }
 const allWorks = () => run('readonly', s => s.getAll());
+const workIds = () => run('readonly', s => s.getAllKeys()); // without reading any episode text
 const getWork = id => run('readonly', s => s.get(id));
 const saveWork = work => run('readwrite', s => s.put(work)).then(libraryChanged);
 const removeWork = id => run('readwrite', s => s.delete(id)).then(libraryChanged);
@@ -51,6 +52,9 @@ const drop = key => {
 };
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// Korean order with numbers read as numbers. One collator, because making one per comparison is slow.
+const compareNames = new Intl.Collator('ko', { numeric: true }).compare;
+const byTitle = (a, b) => compareNames(a.title, b.title);
 
 // ---------- DOM ----------
 
@@ -143,7 +147,6 @@ const ICONS = {
   list: 'M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010',
   prev: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
-  trash: 'M4 7h16M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10 11v5M14 11v5',
   close: 'M6 6l12 12M18 6L6 18',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3',
   sync: 'M19 8.500A7.500 7.500 0 0 0 5.500 9M5 4.500V9h4.500M5 15.500a7.500 7.500 0 0 0 13.500-.5M19 19.500V15h-4.500',
@@ -151,16 +154,21 @@ const ICONS = {
   save: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
   restore: 'M12 15V4M7.500 8.500L12 4l4.500 4.500M5 19.500h14',
 };
-function icon(name) {
-  const ns = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(ns, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('class', 'icon');
-  const path = document.createElementNS(ns, 'path');
-  path.setAttribute('d', ICONS[name]);
-  svg.append(path);
-  return svg;
+// h() for SVG, where everything is set as an attribute.
+function svgEl(tag, attrs = {}, ...kids) {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  node.append(...kids.filter(Boolean));
+  return node;
+}
+const icon = name => svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'icon' }, svgEl('path', { d: ICONS[name] }));
+
+// Opens a dialog that closes on a tap outside it and leaves the page once closed.
+function showDialog(dialog, closed) {
+  dialog.onclick = event => { if (event.target === dialog) dialog.close(''); };
+  dialog.onclose = () => { dialog.remove(); closed?.(); };
+  document.body.append(dialog);
+  dialog.showModal();
 }
 
 // A confirmation sheet that rises from the bottom. Resolves true only for the confirm button.
@@ -172,10 +180,7 @@ function ask(message, { ok = '확인', cancel = '취소', danger = false } = {})
       h('div', { className: 'row' },
         button(cancel, () => dialog.close(''), 'grow'),
         button(ok, () => dialog.close('ok'), danger ? 'danger grow' : 'primary grow'))));
-    dialog.onclick = event => { if (event.target === dialog) dialog.close(''); };
-    dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue === 'ok'); };
-    document.body.append(dialog);
-    dialog.showModal();
+    showDialog(dialog, () => resolve(dialog.returnValue === 'ok'));
   });
 }
 
@@ -328,9 +333,12 @@ const COLLECT_ERRORS = {
   operation_timeout: '시간이 너무 오래 걸려 멈췄습니다. 다시 시작하면 이어받습니다.',
   http_error: '사이트가 오류 응답을 보냈습니다. 잠시 뒤 다시 시작하세요.',
 };
+// A block message ends with the moment it happened, which stays when the rest is replaced.
 function explainError(text) {
-  const [, code, rest] = /^(\w+): ([\s\S]*)$/.exec(text) ?? [];
-  return Object.hasOwn(COLLECT_ERRORS, code) ? COLLECT_ERRORS[code] ?? rest : text;
+  const at = / \(차단 시각 [\d: -]+\)$/.exec(text)?.[0] ?? '';
+  const message = text.slice(0, text.length - at.length);
+  const [, code, rest] = /^(\w+): ([\s\S]*)$/.exec(message) ?? [];
+  return (Object.hasOwn(COLLECT_ERRORS, code) ? COLLECT_ERRORS[code] ?? rest : message) + at;
 }
 
 const COLLECT_REASONS = {
@@ -395,33 +403,12 @@ async function importCollected(url, workId, title, confirm = null) {
     // A re-sort alone changes nothing in the count, so the order is compared too.
     const reordered = episodes.some((e, i) => e !== work.episodes[i]);
     if (count || reordered || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
-    if (count || reordered) {
-      const known = new Set(work.episodes.map(e => e.id));
-      store('lastImport', importRecord(load('lastImport', null), work, work.episodes.map(e => e.id),
-        episodes.filter(e => !known.has(e.id)).map(e => e.id), Date.now(), !workId));
-    }
     return { count, reordered, workId: count || workId ? work.id : null, title: work.title };
   });
 }
 
-// Takes back the last import: the episodes it added go, and the others get their old order back.
-async function undoImport() {
-  const record = load('lastImport', null);
-  if (!record) return null;
-  return locked(async () => {
-    const work = await getWork(record.workId);
-    if (work) {
-      const episodes = undoneImport(work.episodes, record);
-      if (record.created && !episodes.length) await removeWork(work.id);
-      else await saveWork({ ...work, episodes });
-    }
-    drop('lastImport');
-    return { title: record.title, count: record.added.length, found: Boolean(work) };
-  });
-}
-
 async function collectScreen() {
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const works = (await allWorks()).sort(byTitle);
   const form = load('collect', {});
   const remember = patch => store('collect', Object.assign(form, patch));
   const field = (id, props) => h('input', { type: 'text', id, autocomplete: 'off', autocapitalize: 'off', spellcheck: false, ...props });
@@ -477,7 +464,6 @@ async function collectScreen() {
         remember({ workId: result.workId });
       }
       total += result.count;
-      showUndo();
       note.textContent = total ? `자동으로 ${total}개 회차를 서재에 넣었습니다.` : '';
       navigator.storage?.persist?.();
     } catch (error) {
@@ -530,26 +516,13 @@ async function collectScreen() {
     if (await ask(`차단된 작업이 ${blocked}개 있습니다. 이 사이트에서 수집을 계속해도 되는지 확인했나요?`, { ok: '확인했고 계속하기' })) await begin(true);
   }));
   unblock.hidden = true;
-  const undo = button('', async () => {
-    const record = load('lastImport', null);
-    if (!record || !await ask(`"${record.title}"에 방금 넣은 ${record.added.length}개 회차를 서재에서 빼고, 회차 순서를 넣기 전으로 되돌릴까요?`, { ok: '되돌리기', danger: true })) return;
-    const done = await undoImport();
-    showUndo();
-    toast(done?.found ? `${done.count}개 회차를 뺐습니다.` : '되돌릴 작품이 서재에 없습니다.');
-  });
-  const showUndo = () => {
-    const record = load('lastImport', null);
-    undo.hidden = !record;
-    undo.textContent = record ? `방금 넣은 회차 되돌리기 (${record.title}, ${record.added.length}개)` : '';
-  };
-  showUndo();
   const importButton = button('완료한 회차를 서재에 넣기', guarded(async () => {
     const workId = target.value;
     importButton.disabled = true;
     try {
       const result = await importCollected(address(), workId, name.value.trim(), message => ask(message + '\n\n그래도 넣을까요?', { ok: '그래도 넣기' }));
       if (result.declined) return toast('넣지 않았습니다.');
-      if (!result.count && result.reordered) { showUndo(); return toast('회차 순서를 맞췄습니다.'); }
+      if (!result.count && result.reordered) return toast('회차 순서를 맞췄습니다.');
       if (!result.count) return toast('새로 넣을 회차가 없습니다.');
       remember({ workId: result.workId });
       navigator.storage?.persist?.();
@@ -594,7 +567,6 @@ async function collectScreen() {
     h('label', { htmlFor: 'collect-work', textContent: '넣을 작품' }), target, nameRow,
     h('label', { className: 'check' }, auto, ' 완료되면 자동으로 서재에 넣기 (이 화면을 열어 둔 동안)'), note,
     h('div', { className: 'row' }, importButton),
-    undo,
     h('p', { className: 'hint', textContent: '이미 넣은 회차는 건너뛰고, 새 회차는 회차 순서에 맞춰 넣습니다.' }),
   ];
 }
@@ -618,10 +590,7 @@ function openMenu(works) {
     h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
       h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
       h('p', { className: 'hint', textContent: '글은 이 휴대전화에 저장됩니다. GitHub 동기화를 연결하지 않았다면 앱이나 브라우저 데이터를 지울 때 함께 사라지니, 백업 파일을 다른 곳에도 보관하세요.' }))));
-  dialog.onclick = event => { if (event.target === dialog) close(); };
-  dialog.onclose = () => dialog.remove();
-  document.body.append(dialog);
-  dialog.showModal();
+  showDialog(dialog);
   showSyncText();
 }
 
@@ -630,7 +599,7 @@ async function libraryScreen() {
   const all = await allWorks();
   const genre = GENRES.includes(settings.genre) ? settings.genre : '';
   const works = all.filter(w => !genre || genresOf(w).includes(genre))
-    .sort((a, b) => readAt(b) - readAt(a) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+    .sort((a, b) => readAt(b) - readAt(a) || byTitle(a, b));
   const genreTabs = h('nav', { className: 'genres', ariaLabel: '장르' }, ...['', ...GENRES].map(name => {
     const tab = button(name || '전체', () => { setSetting({ genre: name }); render(); }, 'genre');
     tab.setAttribute('aria-pressed', name === genre);
@@ -774,11 +743,13 @@ async function notesScreen() {
   find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
   find.setAttribute('aria-pressed', noteSearchOpen);
   const list = h('div', {});
+  const texts = new Map(); // each note's searchable text, put together once rather than on every letter
+  const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
   const hasTag = (note, tag) => (note.keywords ?? []).some(k => tagKey(k) === tagKey(tag));
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const searching = words.length > 0 || noteTags.size > 0;
-    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => noteText(n, names).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
+    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => textOf(n).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
       .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
     list.replaceChildren(notes.length
       ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
@@ -855,19 +826,14 @@ async function mapScreen() {
   }
   const inMap = new Set([...edges.values()].flatMap(e => [e.a, e.b]));
   const worldOf = id => (byId.get(id).worlds ?? []).map(w => byId.get(w)).find(n => n?.kind === '세계관');
+  // Looked up once: the layout below asks for a character's world hundreds of thousands of times.
+  const worldKeys = new Map([...inMap].map(id => [id, worldOf(id)?.id ?? '']));
   const back = header('관계도', '#/notes');
   if (!inMap.size) {
     return [back, h('div', { className: 'empty' }, h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
       h('p', {}, h('strong', { textContent: '아직 이어진 관계가 없어요' }),
         h('span', { textContent: '캐릭터 노트의 "관계"에서 다른 캐릭터와 이어 보세요.' })))];
   }
-  const NS = 'http://www.w3.org/2000/svg';
-  const el = (tag, attrs = {}, ...kids) => {
-    const node = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    node.append(...kids.filter(Boolean));
-    return node;
-  };
   const degree = new Map();
   for (const e of edges.values()) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
   const radius = () => 15;
@@ -879,7 +845,7 @@ async function mapScreen() {
   // ---- Layout. Characters of one world gather inside a dotted circle; the others float outside the circles.
   // Each world is laid out on its own (best connected in the middle, the rest in rings), the worlds are set on the
   // canvas without touching, and then lines, repulsion and the circles settle everything together. No randomness.
-  const keyOf = id => worldOf(id)?.id ?? '';
+  const keyOf = id => worldKeys.get(id);
   const near = new Map([...inMap].map(id => [id, new Set()]));
   for (const e of edges.values()) { near.get(e.a).add(e.b); near.get(e.b).add(e.a); }
   const byDegree = (a, b) => degree.get(b) - degree.get(a) || a.localeCompare(b);
@@ -934,6 +900,8 @@ async function mapScreen() {
   for (const c of list) for (const [id, p] of c.local) pos.set(id, [c.c[0] + p[0], c.c[1] + p[1]]);
   const ids = [...inMap];
   const worldsOnly = list.filter(c => c.key);
+  // The same position arrays as in `pos`, by index: the pair loops below run millions of times.
+  const points = ids.map(id => pos.get(id));
   const circleOf = c => {
     const pts = c.ids.map(id => pos.get(id));
     const mid = [pts.reduce((m, p) => m + p[0], 0) / pts.length, pts.reduce((m, p) => m + p[1], 0) / pts.length];
@@ -941,14 +909,16 @@ async function mapScreen() {
   };
   for (let step = 0; step < 360; step++) {
     const cool = Math.max(0.12, 1 - step / 360);
-    const push = new Map(ids.map(id => [id, [0, 0]]));
+    const forces = ids.map(() => [0, 0]);
+    const push = new Map(ids.map((id, i) => [id, forces[i]]));
     for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
-      const [a, b] = [pos.get(ids[i]), pos.get(ids[k])];
+      const a = points[i], b = points[k];
       let dx = a[0] - b[0], dy = a[1] - b[1];
       const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2), f = 13000 / d2;
       dx /= d; dy /= d;
-      push.get(ids[i])[0] += dx * f; push.get(ids[i])[1] += dy * f;
-      push.get(ids[k])[0] -= dx * f; push.get(ids[k])[1] -= dy * f;
+      const to = forces[i], from = forces[k];
+      to[0] += dx * f; to[1] += dy * f;
+      from[0] -= dx * f; from[1] -= dy * f;
     }
     for (const e of edges.values()) {
       const [a, b] = [pos.get(e.a), pos.get(e.b)], same = keyOf(e.a) === keyOf(e.b);
@@ -983,7 +953,7 @@ async function mapScreen() {
     }
     // A circle with its name under it needs a box this big; characters never overlap.
     for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
-      const [a, b] = [pos.get(ids[i]), pos.get(ids[k])];
+      const a = points[i], b = points[k];
       const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 100 - Math.abs(dy);
       if (ox <= 0 || oy <= 0) continue;
       if (ox < oy) { const m = Math.sign(dx || 1) * ox / 2; a[0] += m; b[0] -= m; } else { const m = Math.sign(dy || 1) * oy / 2; a[1] += m; b[1] -= m; }
@@ -1002,17 +972,17 @@ async function mapScreen() {
     const label = `${c.world.title || '제목 없음'}  ${c.ids.length}`;
     const fs = Math.round(Math.min(30, Math.max(14, R * 0.085))); // a big world gets a bigger name, so it still reads zoomed out
     const tabWidth = 24 + [...label].length * fs * 0.8, tabHeight = fs * 1.9;
-    return el('g', {},
-      el('circle', { cx, cy, r: R, class: 'mapworld' }),
-      el('rect', { x: cx - tabWidth / 2, y: cy - R - tabHeight / 2, width: tabWidth, height: tabHeight, rx: tabHeight / 2, class: 'maptab' }),
-      el('text', { x: cx, y: cy - R + fs * 0.35, class: 'maptitle', style: `font-size:${fs}px` }, label));
+    return svgEl('g', {},
+      svgEl('circle', { cx, cy, r: R, class: 'mapworld' }),
+      svgEl('rect', { x: cx - tabWidth / 2, y: cy - R - tabHeight / 2, width: tabWidth, height: tabHeight, rx: tabHeight / 2, class: 'maptab' }),
+      svgEl('text', { x: cx, y: cy - R + fs * 0.35, class: 'maptitle', style: `font-size:${fs}px` }, label));
   });
 
   // Lines: curved a little when two characters share more than one relation, with arrowheads by kind.
-  const defs = el('defs');
+  const defs = svgEl('defs');
   for (const [type, style] of Object.entries(REL_TYPES)) {
-    defs.append(el('marker', { id: 'arrow-' + type, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
-      el('path', { d: 'M0,0 L10,5 L0,10 z', fill: style.color })));
+    defs.append(svgEl('marker', { id: 'arrow-' + type, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
+      svgEl('path', { d: 'M0,0 L10,5 L0,10 z', fill: style.color })));
   }
   const pairCount = new Map();
   for (const e of edges.values()) pairCount.set(e.a + '|' + e.b, (pairCount.get(e.a + '|' + e.b) ?? 0) + 1);
@@ -1050,7 +1020,7 @@ async function mapScreen() {
     const [wx, wy] = word ? wordSpot(sx, sy, cx, cy, ex, ey, word) : [0, 0];
     Object.assign(e, { word: word || e.type, at: [wx || (sx + ex) / 2, wy || (sy + ey) / 2], color: style.color });
     // Words are not written on the lines: they would pile up. Pointing at a line (or tapping it) shows its word on top.
-    const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' }, el('path', attrs), el('path', { d: attrs.d, class: 'maphit' }));
+    const g = svgEl('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' }, svgEl('path', attrs), svgEl('path', { d: attrs.d, class: 'maphit' }));
     g.hit = g.lastChild;
     lineOf.set(e, g);
     return g;
@@ -1059,34 +1029,34 @@ async function mapScreen() {
   const nodeOf = new Map();
   const nodes = [...spot].map(([id, [x, y]]) => {
     const note = byId.get(id), name = note.title || '?', r = radius(id), sub = subtitle(id);
-    const g = el('g', { class: 'mapnode', tabindex: 0, role: 'button', 'aria-label': name, style: `transform-origin:${x}px ${y}px` });
+    const g = svgEl('g', { class: 'mapnode', tabindex: 0, role: 'button', 'aria-label': name, style: `transform-origin:${x}px ${y}px` });
     if (note.image) {
-      g.append(el('clipPath', { id: 'clip-' + id }, el('circle', { cx: x, cy: y, r })),
-        el('image', { href: note.image, x: x - r, y: y - r, width: r * 2, height: r * 2, 'clip-path': `url(#clip-${id})`, preserveAspectRatio: 'xMidYMid slice' }),
-        el('circle', { cx: x, cy: y, r, class: 'ring' }));
+      g.append(svgEl('clipPath', { id: 'clip-' + id }, svgEl('circle', { cx: x, cy: y, r })),
+        svgEl('image', { href: note.image, x: x - r, y: y - r, width: r * 2, height: r * 2, 'clip-path': `url(#clip-${id})`, preserveAspectRatio: 'xMidYMid slice' }),
+        svgEl('circle', { cx: x, cy: y, r, class: 'ring' }));
     } else {
-      g.append(el('circle', { cx: x, cy: y, r, class: 'ring plain' }), el('text', { x, y: y + 4, class: 'mapname' }, [...name][0]));
+      g.append(svgEl('circle', { cx: x, cy: y, r, class: 'ring plain' }), svgEl('text', { x, y: y + 4, class: 'mapname' }, [...name][0]));
     }
-    g.append(el('text', { x, y: y + r + 16, class: 'mapfull' }, [...name].slice(0, 9).join('')));
-    if (sub) g.append(el('text', { x, y: y + r + 31, class: 'mapsub' }, `(${[...sub].slice(0, 20).join('')})`));
+    g.append(svgEl('text', { x, y: y + r + 16, class: 'mapfull' }, [...name].slice(0, 9).join('')));
+    if (sub) g.append(svgEl('text', { x, y: y + r + 31, class: 'mapsub' }, `(${[...sub].slice(0, 20).join('')})`));
     nodeOf.set(id, g);
     return g;
   });
-  const svg = el('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'group', 'aria-label': '캐릭터 관계도' }, defs, ...boxes, ...lines, ...nodes);
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'group', 'aria-label': '캐릭터 관계도' }, defs, ...boxes, ...lines, ...nodes);
 
   // Legend: the kinds of relation in use, drawn the way they appear on the map.
   const usedTypes = Object.keys(REL_TYPES).filter(type => [...edges.values()].some(e => e.type === type));
   const legend = h('div', { className: 'maplegend' }, ...usedTypes.map(type => {
     const style = REL_TYPES[type];
-    const sample = el('svg', { viewBox: '0 0 30 12', width: 30, height: 12, 'aria-hidden': 'true' },
-      el('line', { x1: 2, y1: 6, x2: 28, y2: 6, stroke: style.color, 'stroke-width': 2, 'stroke-linecap': 'round' }));
+    const sample = svgEl('svg', { viewBox: '0 0 30 12', width: 30, height: 12, 'aria-hidden': 'true' },
+      svgEl('line', { x1: 2, y1: 6, x2: 28, y2: 6, stroke: style.color, 'stroke-width': 2, 'stroke-linecap': 'round' }));
     return h('span', {}, sample, type);
   }));
 
   // The top layer holds the word of the line being pointed at, and the words of the picked character's lines.
-  const tagRect = el('rect', { rx: 5 }), tagText = el('text', {});
-  const tag = el('g', { class: 'maptag', visibility: 'hidden' }, tagRect, tagText);
-  const topLayer = el('g', { class: 'maptop' }, tag);
+  const tagRect = svgEl('rect', { rx: 5 }), tagText = svgEl('text', {});
+  const tag = svgEl('g', { class: 'maptag', visibility: 'hidden' }, tagRect, tagText);
+  const topLayer = svgEl('g', { class: 'maptop' }, tag);
   svg.append(topLayer);
   let tagTimer = 0;
   const hideTag = () => { clearTimeout(tagTimer); tag.setAttribute('visibility', 'hidden'); };
@@ -1218,7 +1188,7 @@ async function mapScreen() {
     for (const old of topLayer.querySelectorAll('.seltag')) old.remove();
     hideTag();
     if (selected === null) return;
-    for (const [e] of lineOf) if ((e.a === selected || e.b === selected) && e.word) topLayer.append(el('text', { x: e.at[0], y: e.at[1], class: 'seltag', fill: e.color }, e.word));
+    for (const [e] of lineOf) if ((e.a === selected || e.b === selected) && e.word) topLayer.append(svgEl('text', { x: e.at[0], y: e.at[1], class: 'seltag', fill: e.color }, e.word));
     const me = byId.get(selected);
     const rels = [...edges.values()].filter(e => e.a === selected || e.b === selected)
       .map(e => `[${e.type}] ${byId.get(e.a === selected ? e.b : e.a).title || '제목 없음'}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
@@ -1259,7 +1229,7 @@ async function noteForm(id) {
   // Text typed under one kind stays while the kind is switched back and forth.
   const values = { ...note?.fields };
   const all = await allNotes();
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const works = (await allWorks()).sort(byTitle);
   const noteId = note?.id ?? newId();
   // Character extras: which worlds the character belongs to, and who they are related to (with a word for it).
   const worldChoices = all.filter(n => n.kind === '세계관' && n.id !== noteId);
@@ -1269,11 +1239,13 @@ async function noteForm(id) {
   let parentId = note?.parent ?? '';
   let originId = note?.origin ?? '';
   const titleOf = id => all.find(n => n.id === id)?.title || '제목 없음';
-  const openNote = async id => {
+  // Saves first, then leaves for another screen.
+  const saveAndGo = async hash => {
     if (!await persist()) return;
     if (!note) history.replaceState(null, '', '#/note/' + noteId); // coming back opens this note, not a second new one
-    go('#/note/' + id);
+    go(hash);
   };
+  const openNote = id => saveAndGo('#/note/' + id);
   const noteLinks = (label, notes) => notes.length ? [h('label', { className: 'field', textContent: label }),
     h('ul', { className: 'usedin' }, ...notes.map(n => h('li', {}, h('a', { href: '#/note/' + n.id, textContent: n.title || '제목 없음' }))))] : [];
   const parentBox = h('div', {});
@@ -1415,13 +1387,6 @@ async function noteForm(id) {
     const named = factions.filter(f => f.name.trim());
     if (picked && !named.some(f => f.id === picked)) picked = '';
     if (named.length < 2) return factionMap.replaceChildren();
-    const NS = 'http://www.w3.org/2000/svg';
-    const s = (tag, attrs = {}, ...kids) => {
-      const node = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-      node.append(...kids.filter(Boolean));
-      return node;
-    };
     const W = 340, H = 260;
     const at = new Map(named.map((f, i) => {
       const angle = -Math.PI / 2 + 2 * Math.PI * i / named.length;
@@ -1433,16 +1398,16 @@ async function noteForm(id) {
       if (!b) continue;
       const color = FACTION_RELS[r.type] ?? FACTION_RELS.동맹;
       const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-      const group = s('g', { class: 'factionline' });
-      group.append(s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: color, 'stroke-width': 1.5, ...(r.type === '적대' ? { 'stroke-dasharray': '5 4' } : {}) }));
+      const group = svgEl('g', { class: 'factionline' });
+      group.append(svgEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: color, 'stroke-width': 1.5, ...(r.type === '적대' ? { 'stroke-dasharray': '5 4' } : {}) }));
       if (r.type === '소속') {
         // The arrow points at the faction that is belonged to.
         const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, d = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
         const p = { x: a.x + (b.x - a.x) * .72, y: a.y + (b.y - a.y) * .72 };
-        group.append(s('polygon', { points: `${p.x + d.x * 7},${p.y + d.y * 7} ${p.x - d.x * 5 - d.y * 5},${p.y - d.y * 5 + d.x * 5} ${p.x - d.x * 5 + d.y * 5},${p.y - d.y * 5 - d.x * 5}`, fill: color }));
+        group.append(svgEl('polygon', { points: `${p.x + d.x * 7},${p.y + d.y * 7} ${p.x - d.x * 5 - d.y * 5},${p.y - d.y * 5 + d.x * 5} ${p.x - d.x * 5 + d.y * 5},${p.y - d.y * 5 - d.x * 5}`, fill: color }));
       }
-      group.append(s('text', { x: mid.x, y: mid.y, fill: color, class: 'factionrel', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, r.type));
-      group.append(s('rect', { x: mid.x - 28, y: mid.y - 16, width: 56, height: 32, fill: 'transparent' }));
+      group.append(svgEl('text', { x: mid.x, y: mid.y, fill: color, class: 'factionrel', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, r.type));
+      group.append(svgEl('rect', { x: mid.x - 28, y: mid.y - 16, width: 56, height: 32, fill: 'transparent' }));
       group.onclick = () => {
         // 동맹 → 적대 → 소속 → 소속 (the other way) → no line
         if (NEXT_REL[r.type]) r.type = NEXT_REL[r.type];
@@ -1457,8 +1422,8 @@ async function noteForm(id) {
     }
     const boxes = named.map(f => {
       const p = at.get(f.id), w = Math.min(130, [...f.name.trim()].length * 13 + 20);
-      const node = s('g', { class: 'factionnode' }, s('rect', { x: p.x - w / 2, y: p.y - 14, width: w, height: 28, rx: 14, fill: picked === f.id ? factionColor(f) : '#161616', stroke: factionColor(f), 'stroke-width': picked === f.id ? 3 : 1.5 }),
-        s('text', { x: p.x, y: p.y, class: 'factionname', fill: picked === f.id ? '#000' : '#fff', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, f.name.trim()));
+      const node = svgEl('g', { class: 'factionnode' }, svgEl('rect', { x: p.x - w / 2, y: p.y - 14, width: w, height: 28, rx: 14, fill: picked === f.id ? factionColor(f) : '#161616', stroke: factionColor(f), 'stroke-width': picked === f.id ? 3 : 1.5 }),
+        svgEl('text', { x: p.x, y: p.y, class: 'factionname', fill: picked === f.id ? '#000' : '#fff', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, f.name.trim()));
       node.onclick = () => {
         if (!picked || picked === f.id) picked = picked === f.id ? '' : f.id;
         else {
@@ -1472,7 +1437,7 @@ async function noteForm(id) {
       return node;
     });
     const said = picked ? `"${factionLabel(factions.find(f => f.id === picked))}" 를 골랐어요. 이어 줄 세력을 누르세요.` : '두 세력을 차례로 누르면 선이 이어져요. 선을 누르면 동맹·적대·소속으로 바뀌고, 한 번 더 누르면 지워져요.';
-    factionMap.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': '세력 관계도' }, ...lines, ...boxes), h('p', { className: 'hint', textContent: said }));
+    factionMap.replaceChildren(svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': '세력 관계도' }, ...lines, ...boxes), h('p', { className: 'hint', textContent: said }));
   };
   const drawFactions = () => {
     // The description folds open and shut in place, without redrawing the card.
@@ -1546,9 +1511,7 @@ async function noteForm(id) {
     const openRead = button('원고 열기 ›', async () => {
       commit();
       dialog.close();
-      if (!await persist()) return;
-      if (!note) history.replaceState(null, '', '#/note/' + noteId); // coming back opens this note, not a second new one
-      go(read.episode ? `#/read/${read.work}/${read.episode}` : '#/work/' + read.work);
+      await saveAndGo(read.episode ? `#/read/${read.work}/${read.episode}` : '#/work/' + read.work);
     }, 'plain');
     const drawEpisodes = () => {
       const work = works.find(w => w.id === read.work);
@@ -1581,9 +1544,7 @@ async function noteForm(id) {
       h('label', { className: 'field', textContent: '연결 (등장인물·세계관)' }), chips, picker,
       h('label', { className: 'field', textContent: '원고 연결 (A 보관함 작품)' }), workSelect, episodeSelect, openRead,
       h('div', { className: 'row' }, button('확인', () => dialog.close(), 'primary grow'))));
-    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-    dialog.onclose = () => {
-      dialog.remove();
+    showDialog(dialog, () => {
       const at = part.blocks.indexOf(block);
       if (removed) part.blocks.splice(at, 1);
       else {
@@ -1591,9 +1552,7 @@ async function noteForm(id) {
         swap(part.blocks, at, step);
       }
       drawPlot();
-    };
-    document.body.append(dialog);
-    dialog.showModal();
+    });
   };
 
   const collapsed = new Set();
@@ -1655,10 +1614,7 @@ async function noteForm(id) {
         document.getElementById('note-' + key)?.focus();
       }, 'choicebox'))),
       h('div', { className: 'row' }, button('닫기', () => dialog.close(), 'grow'))));
-    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-    dialog.onclose = () => dialog.remove();
-    document.body.append(dialog);
-    dialog.showModal();
+    showDialog(dialog);
   };
   const used = !note ? [] : all.filter(n => n.parts).flatMap(plot => plot.parts.flatMap(part =>
     part.blocks.filter(block => block.links?.includes(note.id)).map(block => ({ plot, part, block }))));
@@ -2103,10 +2059,7 @@ function episodeList(work, episode, open) {
     return row;
   });
   dialog.append(h('div', {}, h('h2', { textContent: '회차 목록' }), h('div', { className: 'listrows' }, ...rows)));
-  dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
-  dialog.onclose = () => dialog.remove();
-  document.body.append(dialog);
-  dialog.showModal();
+  showDialog(dialog);
   rows[work.episodes.indexOf(episode)].scrollIntoView({ block: 'center' });
 }
 
@@ -2313,7 +2266,7 @@ async function searchScreen() {
     }
     const found = searchLibrary(works, search.query, search.tags);
     const readAt = w => load('readAt:' + w.id, 0);
-    found.works.sort((a, b) => (search.sort === 'recent' ? readAt(b) - readAt(a) : 0) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+    found.works.sort((a, b) => (search.sort === 'recent' ? readAt(b) - readAt(a) : 0) || byTitle(a, b));
 
     const parts = [];
     if (found.works.length) {
@@ -2376,7 +2329,7 @@ async function shareScreen() {
   const items = await sharedItems();
   const item = items[0];
   if (!item) return [header('공유받은 글', '#/'), h('p', { className: 'hint', textContent: '공유받은 글이 없습니다.' })];
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const works = (await allWorks()).sort(byTitle);
 
   const choose = work => async () => {
     const draftKey = `draft:${work.id}:new`;
@@ -2481,7 +2434,7 @@ addEventListener('hashchange', () => {
 // ---------- files ----------
 
 txtInput.onchange = async () => {
-  const files = [...txtInput.files].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  const files = [...txtInput.files].sort((a, b) => compareNames(a.name, b.name));
   txtInput.value = '';
   if (!files.length) return;
   try {
@@ -2547,8 +2500,8 @@ backupInput.onchange = async () => {
     let noteCount = 0;
     if (data.notes?.length) {
       await locked(async () => {
-        const local = keyedNotes(await allNotes());
-        const next = Sync.mergeNotes({}, keyedNotes(data.notes), local);
+        const local = keyed(await allNotes());
+        const next = Sync.mergeNotes({}, keyed(data.notes), local);
         const changed = Object.keys(next).filter(id => !Sync.same(local[id], next[id]));
         noteCount = changed.length;
         await run('readwrite', s => { for (const id of changed) s.put(next[id]); return s.count(); }, 'notes');
@@ -2587,11 +2540,12 @@ async function syncState(mode, action) {
   });
 }
 
-const keyed = works => Object.fromEntries(works.map(w => [w.id, w]));
-const localLibrary = {
-  read: async () => keyed(await allWorks()),
+const keyed = items => Object.fromEntries(items.map(item => [item.id, item]));
+// One object store as sync sees it: everything keyed by id.
+const syncedStore = (name, all) => ({
+  read: async () => keyed(await all()),
   apply: change => locked(async () => {
-    const current = keyed(await allWorks());
+    const current = keyed(await all());
     const next = change(current);
     // One transaction: either the whole result is stored or nothing changes.
     await run('readwrite', s => {
@@ -2600,30 +2554,16 @@ const localLibrary = {
         if (next[id]) s.put(next[id]); else s.delete(id);
       }
       return s.count();
-    });
+    }, name);
   }),
-};
-
-const keyedNotes = notes => Object.fromEntries(notes.map(n => [n.id, n]));
-const localNotes = {
-  read: async () => keyedNotes(await allNotes()),
-  apply: change => locked(async () => {
-    const current = keyedNotes(await allNotes());
-    const next = change(current);
-    await run('readwrite', s => {
-      for (const id of new Set([...Object.keys(current), ...Object.keys(next)])) {
-        if (Sync.same(current[id], next[id])) continue;
-        if (next[id]) s.put(next[id]); else s.delete(id);
-      }
-      return s.count();
-    }, 'notes');
-  }),
-};
+});
+const localLibrary = syncedStore('works', allWorks);
+const localNotes = syncedStore('notes', allNotes);
 
 // Where each work was last read lives in this device's own storage; sync carries it between devices.
 const localProgress = {
-  read: async () => Object.fromEntries((await allWorks())
-    .map(w => [w.id, { last: load('last:' + w.id, null), at: load('readAt:' + w.id, 0) }])
+  read: async () => Object.fromEntries((await workIds())
+    .map(id => [id, { last: load('last:' + id, null), at: load('readAt:' + id, 0) }])
     .filter(([, p]) => p.last && p.at)),
   apply: async map => {
     for (const [id, p] of Object.entries(map)) { store('last:' + id, p.last); store('readAt:' + id, p.at); }
@@ -2654,11 +2594,12 @@ async function syncText() {
   if (syncing) return '동기화하는 중이에요.';
   const state = await syncState('readonly', s => s.get('last'));
   const waiting = !Sync.same(keyed(await allWorks()), state?.works ?? {})
-    || (state?.notes !== undefined || (await allNotes()).length) && !Sync.same(keyedNotes(await allNotes()), state?.notes ?? {});
+    || (state?.notes !== undefined || (await allNotes()).length) && !Sync.same(keyed(await allNotes()), state?.notes ?? {});
   const problem = status.error ? SYNC_PROBLEMS[status.error] ?? '동기화하지 못했어요. 잠시 뒤 다시 시도합니다.' : '';
   return [problem, waiting ? '아직 올리지 않은 변경이 있어요.' : '', when].filter(Boolean).join(' ');
 }
 async function showSyncText() {
+  if (!document.querySelector('.sync-status')) return; // working it out reads the whole library
   const text = await syncText();
   for (const el of document.querySelectorAll('.sync-status')) el.textContent = text;
 }
