@@ -134,7 +134,8 @@ function mergeWorks(current, incoming, approved = []) {
 
 function isBackup(data) {
   const str = v => typeof v === 'string';
-  return data?.app === 'my-library' && Array.isArray(data.works) && data.works.every(w =>
+  const notesOk = data?.notes === undefined || (Array.isArray(data.notes) && data.notes.every(n => str(n?.id) && str(n.title) && str(n.body)));
+  return notesOk && data?.app === 'my-library' && Array.isArray(data.works) && data.works.every(w =>
     str(w?.id) && str(w.title) && Array.isArray(w.episodes) &&
     (!w.cover || (str(w.cover) && w.cover.startsWith('data:image/'))) &&
     w.episodes.every(e => str(e?.id) && str(e.title) && str(e.text)));

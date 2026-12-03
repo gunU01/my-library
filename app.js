@@ -234,7 +234,6 @@ function backupSection(works, closeMenu) {
     return b;
   };
   const exportButton = action('save', '백업 내보내기', () => { closeMenu(); exportBackup(); });
-  exportButton.disabled = !works.length;
 
   const collect = link('', '#/collect', 'button menuitem');
   collect.append(icon('list'), '대량 수집 (PC)');
@@ -1488,9 +1487,10 @@ txtInput.onchange = async () => {
 
 async function exportBackup() {
   const works = await allWorks();
-  if (!works.length) return toast('백업할 작품이 없습니다.');
+  const notes = await allNotes();
+  if (!works.length && !notes.length) return toast('백업할 내용이 없습니다.');
   const name = `my-library-${new Date().toLocaleDateString('sv')}.json`;
-  const file = new File([JSON.stringify({ app: 'my-library', works })], name, { type: 'application/json' });
+  const file = new File([JSON.stringify({ app: 'my-library', works, notes })], name, { type: 'application/json' });
   const url = URL.createObjectURL(file);
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
@@ -1520,8 +1520,21 @@ backupInput.onchange = async () => {
       for (const work of merged.changed) await saveWork(work);
       return merged;
     });
+    // Notes of the B shelf: a note that exists here with other text stays, and the file's version is kept as a copy.
+    let noteCount = 0;
+    if (data.notes?.length) {
+      await locked(async () => {
+        const local = keyedNotes(await allNotes());
+        const next = Sync.mergeNotes({}, keyedNotes(data.notes), local);
+        const changed = Object.keys(next).filter(id => !Sync.same(local[id], next[id]));
+        noteCount = changed.length;
+        await run('readwrite', s => { for (const id of changed) s.put(next[id]); return s.count(); }, 'notes');
+      });
+      if (noteCount) libraryChanged();
+    }
     await render();
     const done = [
+      noteCount && `${noteCount}개 노트 복원`,
       result.added && `${result.added}개 회차 추가`,
       result.replaced && `${result.replaced}개 회차 내용 변경`,
       result.reordered && '회차 순서 정리',
