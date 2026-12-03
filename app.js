@@ -594,11 +594,13 @@ async function libraryScreen() {
   ];
 }
 
-// A | B switch beside the title, kept quiet: two small letters, the current one lit.
+// The whole title "A B 보관함" is one link to the other shelf; the letters show which shelf is open.
 function shelfHeader(active, ...extra) {
-  const tab = (name, href) => h('a', { textContent: name, href, className: 'shelf', ariaLabel: name + ' 보관함', ariaCurrent: name === active ? 'page' : null });
+  const other = active === 'A' ? 'B' : 'A';
+  const letter = name => h('span', { textContent: name, className: name === active ? 'on' : 'off' });
   const bar = header('보관함', null, ...extra);
-  bar.querySelector('h1').prepend(h('span', { className: 'shelves' }, tab('A', '#/'), tab('B', '#/notes')));
+  bar.querySelector('h1').replaceChildren(h('a', { className: 'shelftitle', href: other === 'A' ? '#/' : '#/notes', ariaLabel: `${other} 보관함으로 전환` },
+    letter('A'), letter('B'), '보관함'));
   return bar;
 }
 
