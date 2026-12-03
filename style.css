@@ -108,7 +108,9 @@ li.work a.resume small { max-width: 100%; overflow: hidden; white-space: nowrap;
 .hero > div { min-width: 0; }
 .tabs { display: flex; margin-top: 16px; border-bottom: 1px solid var(--line); }
 button.tab { flex: 1; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--sub); }
-button.tab[aria-pressed="true"] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 700; }
+button.tab[aria-pressed="true"] { color: var(--fg); font-weight: 700; }
+button.tab, button.genre { position: relative; }
+button.tab[aria-pressed="true"]::after, button.genre[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -2px; height: 2px; background: currentColor; transform-origin: left; }
 .bottombar { position: fixed; left: 0; right: 0; bottom: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: var(--bg); }
 .bottombar a { display: flex; max-width: 648px; margin: 0 auto; min-height: 56px; text-align: center; font-weight: 700; }
 .bottombar small { display: block; color: inherit; font-weight: 400; }
@@ -149,7 +151,7 @@ form details .kwrow > b { width: 72px; padding-left: 10px; }
 
 .genres { display: flex; gap: 4px; margin: -6px -16px 16px; padding: 0 8px; overflow-x: auto; border-bottom: 1px solid #222; scrollbar-width: none; }
 button.genre { flex: none; background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 10px; font-size: 15px; font-weight: 700; color: #8a8a8a; }
-button.genre[aria-pressed="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+button.genre[aria-pressed="true"] { color: var(--accent); }
 .genrepick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 button.choicebox { border: 1px solid transparent; padding: 4px; }
 button.choicebox[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; background: #0d2618; }

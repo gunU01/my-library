@@ -115,6 +115,26 @@ async function leave(el) {
   { duration: chip ? 160 : 220, easing: 'ease', fill: 'forwards' }).finished;
 }
 
+// The line under the chosen tab slides over from the tab it was under.
+addEventListener('click', event => {
+  const hit = event.target.closest?.('button.tab, button.genre');
+  if (!hit || still()) return;
+  const all = () => [...document.querySelectorAll('button.' + hit.classList[0])];
+  const before = all().find(b => b.getAttribute('aria-pressed') === 'true');
+  if (!before || before === hit) return;
+  const from = before.getBoundingClientRect();
+  const at = all().indexOf(hit);
+  let frames = 30; // some screens are rebuilt a moment after the tap
+  const slide = () => {
+    const tab = all()[at];
+    if (tab?.getAttribute('aria-pressed') !== 'true') return --frames && requestAnimationFrame(slide);
+    const to = tab.getBoundingClientRect();
+    tab.animate({ transform: [`translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`, 'none'] },
+      { duration: 260, easing: EASE, pseudoElement: '::after' });
+  };
+  requestAnimationFrame(slide);
+}, true);
+
 // Small line icons drawn for this app.
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
