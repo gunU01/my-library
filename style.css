@@ -269,10 +269,12 @@ li.episode b { flex: none; color: var(--accent); font-size: 12px; }
 .tools button.tool:first-child { margin-right: auto; }
 
 /* ---------- A | B shelves ---------- */
-.shelves { margin-right: 2px; }
-.shelves a.shelf { display: inline-block; padding: 12px 4px; color: #5c5c5c; text-decoration: none; }
-.shelves a.shelf:hover { color: var(--fg); }
-.shelves a.shelf[aria-current="page"] { color: var(--fg); }
+a.shelftitle { display: block; padding: 12px 0; color: inherit; text-decoration: none; }
+.shelftitle span { margin-right: .3em; }
+.shelftitle .off { color: #5c5c5c; }
+a.shelftitle { view-transition-name: shelf-title; }
+::view-transition-group(shelf-title), ::view-transition-new(shelf-title) { animation: none; }
+::view-transition-old(shelf-title) { display: none; }
 li.note a { padding: 14px 4px; }
 li.note strong { display: block; font-size: 14px; }
 li.note small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
