@@ -208,7 +208,7 @@ function newCollected(episodes, items, added) {
 }
 
 // Whether the title read from the work's page is the library work's title. Spaces and case are
-// ignored and one title may hold the other ("[원피스] 우리 친구지?" holds "우리 친구지?"). An unknown
+// ignored and one title may hold the other ("[분류] 작품 제목" holds "작품 제목"). An unknown
 // page title cannot disagree.
 function titlesMatch(libraryTitle, pageTitle) {
   const plain = text => (text ?? '').toLowerCase().replace(/\s+/g, '');
@@ -216,7 +216,7 @@ function titlesMatch(libraryTitle, pageTitle) {
   return !b || !a || a.includes(b) || b.includes(a);
 }
 
-// A title that starts with "[genre/sub-genre]" is saved without it: "[화산귀환] 호가명이 되었다" is "호가명이 되었다".
+// A title that starts with "[genre/sub-genre]" is saved without it: "[장르/세부장르] 작품 제목" is "작품 제목".
 // A title that is nothing but the bracket is kept as it is.
 function plainTitle(title) {
   const plain = (title ?? '').replace(/^\s*\[[^\]]*\]\s*/, '').trim();
