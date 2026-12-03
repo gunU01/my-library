@@ -52,6 +52,9 @@ const drop = key => {
 };
 
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+// Korean order with numbers read as numbers. One collator, because making one per comparison is slow.
+const compareNames = new Intl.Collator('ko', { numeric: true }).compare;
+const byTitle = (a, b) => compareNames(a.title, b.title);
 
 // ---------- DOM ----------
 
@@ -357,7 +360,7 @@ async function undoImport() {
 }
 
 async function collectScreen() {
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const works = (await allWorks()).sort(byTitle);
   const form = load('collect', {});
   const remember = patch => store('collect', Object.assign(form, patch));
   const field = (id, props) => h('input', { type: 'text', id, autocomplete: 'off', autocapitalize: 'off', spellcheck: false, ...props });
@@ -566,7 +569,7 @@ async function libraryScreen() {
   const all = await allWorks();
   const genre = GENRES.includes(settings.genre) ? settings.genre : '';
   const works = all.filter(w => !genre || genresOf(w).includes(genre))
-    .sort((a, b) => readAt(b) - readAt(a) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+    .sort((a, b) => readAt(b) - readAt(a) || byTitle(a, b));
   const genreTabs = h('nav', { className: 'genres', ariaLabel: '장르' }, ...['', ...GENRES].map(name => {
     const tab = button(name || '전체', () => { setSetting({ genre: name }); render(); }, 'genre');
     tab.setAttribute('aria-pressed', name === genre);
@@ -718,11 +721,13 @@ async function notesScreen() {
   find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
   find.setAttribute('aria-pressed', noteSearchOpen);
   const list = h('div', {});
+  const texts = new Map(); // each note's searchable text, put together once rather than on every letter
+  const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
   const hasTag = (note, tag) => (note.keywords ?? []).some(k => tagKey(k) === tagKey(tag));
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const searching = words.length > 0 || noteTags.size > 0;
-    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => noteText(n, names).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
+    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => textOf(n).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
       .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
     list.replaceChildren(notes.length
       ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
@@ -798,6 +803,8 @@ async function mapScreen() {
   }
   const inMap = new Set([...edges.values()].flatMap(e => [e.a, e.b]));
   const worldOf = id => (byId.get(id).worlds ?? []).map(w => byId.get(w)).find(n => n?.kind === '세계관');
+  // Looked up once: the layout below asks for a character's world hundreds of thousands of times.
+  const worldKeys = new Map([...inMap].map(id => [id, worldOf(id)?.id ?? '']));
   const back = header('관계도', '#/notes');
   if (!inMap.size) {
     return [back, h('div', { className: 'empty' }, h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
@@ -822,7 +829,7 @@ async function mapScreen() {
   // ---- Layout. Characters of one world gather inside a dotted circle; the others float outside the circles.
   // Each world is laid out on its own (best connected in the middle, the rest in rings), the worlds are set on the
   // canvas without touching, and then lines, repulsion and the circles settle everything together. No randomness.
-  const keyOf = id => worldOf(id)?.id ?? '';
+  const keyOf = id => worldKeys.get(id);
   const near = new Map([...inMap].map(id => [id, new Set()]));
   for (const e of edges.values()) { near.get(e.a).add(e.b); near.get(e.b).add(e.a); }
   const byDegree = (a, b) => degree.get(b) - degree.get(a) || a.localeCompare(b);
@@ -1202,7 +1209,7 @@ async function noteForm(id) {
   // Text typed under one kind stays while the kind is switched back and forth.
   const values = { ...note?.fields };
   const all = await allNotes();
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const works = (await allWorks()).sort(byTitle);
   const noteId = note?.id ?? newId();
   // Character extras: which worlds the character belongs to, and who they are related to (with a word for it).
   const worldChoices = all.filter(n => n.kind === '세계관' && n.id !== noteId);
@@ -2203,7 +2210,7 @@ async function searchScreen() {
     }
     const found = searchLibrary(works, search.query, search.tags);
     const readAt = w => load('readAt:' + w.id, 0);
-    found.works.sort((a, b) => (search.sort === 'recent' ? readAt(b) - readAt(a) : 0) || a.title.localeCompare(b.title, 'ko', { numeric: true }));
+    found.works.sort((a, b) => (search.sort === 'recent' ? readAt(b) - readAt(a) : 0) || byTitle(a, b));
 
     const parts = [];
     if (found.works.length) {
@@ -2266,7 +2273,7 @@ async function shareScreen() {
   const items = await sharedItems();
   const item = items[0];
   if (!item) return [header('공유받은 글', '#/'), h('p', { className: 'hint', textContent: '공유받은 글이 없습니다.' })];
-  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const works = (await allWorks()).sort(byTitle);
 
   const choose = work => async () => {
     const draftKey = `draft:${work.id}:new`;
@@ -2370,7 +2377,7 @@ addEventListener('hashchange', () => {
 // ---------- files ----------
 
 txtInput.onchange = async () => {
-  const files = [...txtInput.files].sort((a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }));
+  const files = [...txtInput.files].sort((a, b) => compareNames(a.name, b.name));
   txtInput.value = '';
   if (!files.length) return;
   try {
