@@ -1575,6 +1575,7 @@ async function noteForm(id) {
   const box = h('div', {});
   const added = new Set();
   const skipped = new Set();
+  let asking = false; // question cards show only after the reader asks for them
   const chooser = rest => {
     const dialog = h('dialog', { className: 'ask' });
     dialog.append(h('div', {}, h('p', { textContent: '추가할 칸을 고르세요.' }),
@@ -1627,8 +1628,13 @@ async function noteForm(id) {
       kind === '세계관' ? parentBox : null,
       kind === '세계관' ? factionBox : null,
       NOTE_KEYWORDS[kind] ? keywordBox : null,
-      asked ? questionCard(asked) : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
+      asked ? button(asking ? '질문 닫기' : '질문으로 채우기', () => {
+        asking = !asking;
+        draw();
+        box.querySelector('.question')?.scrollIntoView({ block: 'center' });
+      }, 'plain addfield') : null,
+      asking && asked ? questionCard(asked) : null,
     ].filter(Boolean);
     let content;
     if (kind === '캐릭터') {
