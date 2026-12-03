@@ -668,7 +668,8 @@ function noteRow(note) {
   remove.ariaLabel = '노트 삭제';
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
     h('strong', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
-    h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') })), remove);
+    h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') }),
+    note.keywords?.length ? h('small', { className: 'tagline', textContent: note.keywords.map(k => '#' + k).join(' ') }) : null), remove);
 }
 
 let noteQuery = '';
@@ -676,7 +677,7 @@ let noteSearchOpen = false;
 
 // Everything a note says, so that one search box finds it by title, text, plot block or linked name.
 function noteText(note, names) {
-  return [note.title, note.body, ...Object.values(note.fields ?? {}),
+  return [note.title, note.body, ...(note.keywords ?? []), ...Object.values(note.fields ?? {}),
     ...(note.parts ?? []).flatMap(part => [part.title, part.desc, ...part.blocks.flatMap(block => [block.title, block.body, ...block.links.map(id => names.get(id))])])]
     .filter(Boolean).join('\n').toLowerCase();
 }
@@ -984,6 +985,34 @@ async function noteForm(id) {
   const worldChoices = all.filter(n => n.kind === '세계관' && n.id !== noteId);
   const otherCharacters = all.filter(n => n.kind === '캐릭터' && n.id !== noteId);
   let pinned = Boolean(note?.pinned);
+  let keywords = [...(note?.keywords ?? [])];
+  const keywordBox = h('div', { className: 'kw' });
+  const hasKeyword = word => keywords.some(k => tagKey(k) === tagKey(word));
+  const toggleKeyword = word => {
+    keywords = hasKeyword(word) ? keywords.filter(k => tagKey(k) !== tagKey(word)) : [...keywords, word];
+    drawKeywords();
+  };
+  const drawKeywords = () => {
+    const rows = NOTE_KEYWORDS[kind] ?? [];
+    const own = h('input', { type: 'text', placeholder: '직접 입력하고 Enter', ariaLabel: '키워드 직접 입력', onkeydown: event => {
+      if (event.key !== 'Enter') return;
+      event.preventDefault();
+      for (const word of parseTags(own.value)) if (!hasKeyword(word)) keywords.push(word);
+      drawKeywords();
+      keywordBox.querySelector('input')?.focus();
+    } });
+    keywordBox.replaceChildren(
+      h('label', { className: 'field', textContent: '키워드' }),
+      h('div', { className: 'tags' }, ...keywords.map(word => button(`#${word} ✕`, () => toggleKeyword(word), 'chip'))),
+      own,
+      h('details', {}, h('summary', { textContent: '키워드 골라 넣기' }),
+        ...rows.map(([group, words]) => h('div', { className: 'kwrow' }, h('b', { textContent: group }),
+          h('div', { className: 'words' }, ...words.split(' ').map(word => {
+            const chip = button(word, () => toggleKeyword(word), 'word');
+            chip.setAttribute('aria-pressed', hasKeyword(word));
+            return chip;
+          }))))));
+  };
   const worldIds = new Set(note?.worlds);
   const relations = structuredClone(note?.relations ?? []);
   let portrait = note?.image ?? '';
@@ -1022,7 +1051,6 @@ async function noteForm(id) {
         button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick),
       h('label', { className: 'field', textContent: '관계 (종류를 고르면 선 모양이 정해져요: 조력·적대는 이 캐릭터에서 상대로 향해요)' }), ...rows, relPicker);
   };
-  drawCharacter();
   // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
   const parts = structuredClone(note?.parts ?? []);
   const linkable = all.filter(n => n.id !== note?.id && (n.kind === '캐릭터' || n.kind === '세계관'));
@@ -1189,6 +1217,8 @@ async function noteForm(id) {
     const shown = form.fields.filter(([key, , , always]) => always || added.has(key) || values[key]?.trim());
     const rest = form.fields.filter(f => !shown.includes(f));
     // The next unanswered question, asked one at a time; it can be skipped.
+    drawKeywords();
+    if (kind === '캐릭터') drawCharacter(); // after the title field exists: the portrait placeholder shows its first letter
     const asked = form.fields.find(([key, , , , question]) => question && !values[key]?.trim() && !skipped.has(key));
     const filled = form.fields.filter(([key]) => values[key]?.trim()).length;
     title.placeholder = form.title[1];
@@ -1202,6 +1232,7 @@ async function noteForm(id) {
         if (short) input.type = 'text';
         return [h('label', { htmlFor: 'note-' + key, className: 'field', textContent: label }), input];
       }),
+      NOTE_KEYWORDS[kind] ? keywordBox : null,
       asked ? questionCard(asked) : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
       kind === '캐릭터' ? characterBox : null,
@@ -1236,6 +1267,7 @@ async function noteForm(id) {
     const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
     if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}) }));
     if (portrait && kind === '캐릭터') saved.image = portrait;
+    if (keywords.length && NOTE_KEYWORDS[kind]) saved.keywords = keywords;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
     await locked(() => saveNote(saved));
@@ -1252,6 +1284,7 @@ async function noteForm(id) {
     const nameOf = id => all.find(n => n.id === id)?.title || '제목 없음';
     const lines = [`${title.value.trim() || '제목 없음'} (${kind})`, ''];
     for (const [key, label] of NOTE_FORMS[kind].fields) if (values[key]?.trim()) lines.push(`[${label}]`, values[key].trim(), '');
+    if (keywords.length && NOTE_KEYWORDS[kind]) lines.push('[키워드]', keywords.map(k => '#' + k).join(' '), '');
     if (kind === '캐릭터') {
       if (worldIds.size) lines.push('[소속 세계관]', [...worldIds].map(nameOf).join(', '), '');
       const rels = relations.filter(r => otherCharacters.some(n => n.id === r.to));
