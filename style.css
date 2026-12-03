@@ -417,3 +417,11 @@ li.note small.tagline { color: var(--accent); }
 .reldirs { margin-left: auto; display: inline-flex; gap: 4px; }
 .reldirs button.choicebox { min-height: 34px; min-width: 38px; padding: 2px 8px; font-size: 15px; color: var(--sub); }
 .reldirs button.choicebox[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: #ffffff0d; }
+
+.mapkeys { display: flex; gap: 4px; overflow-x: auto; margin: 0 -16px 10px; padding: 0 16px 4px; scrollbar-width: none; }
+.mapkeys::-webkit-scrollbar { display: none; }
+.mapkeys button.word { flex: none; min-height: 34px; padding: 2px 12px; font-size: 13px; background: #1a1a1a; border-radius: 999px; }
+.mapkeys button.word[aria-pressed="true"] { background: #fff; color: #000; }
+.relmap.filtered .mapnode:not(.match) { opacity: .12; }
+.relmap.filtered .mapedgebox:not(.match) .mapedge { opacity: .05; }
+.relmap.filtered .mapedgebox:not(.match) .maplabel { opacity: 0; }
