@@ -1356,6 +1356,16 @@ async function noteForm(id) {
     factionMap.replaceChildren(s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': '세력 관계도' }, ...lines, ...boxes), h('p', { className: 'hint', textContent: said }));
   };
   const drawFactions = () => {
+    // The description folds open and shut in place, without redrawing the card.
+    const descBox = f => {
+      const preview = h('span', { className: 'descpreview', textContent: f.desc.trim().split('\n')[0] });
+      const box = h('div', { className: 'descwrap' + (f.desc.trim() ? ' open' : '') }, h('div', {},
+        h('textarea', { className: 'field', value: f.desc, placeholder: '어떤 세력인가요? (목적·성격·구성원)', ariaLabel: '세력 설명', oninput: event => { f.desc = event.target.value; preview.textContent = f.desc.trim().split('\n')[0]; } })));
+      const toggle = h('button', { type: 'button', className: 'desctoggle', ariaExpanded: String(box.classList.contains('open')), onclick: () => {
+        toggle.ariaExpanded = String(box.classList.toggle('open'));
+      } }, h('i', { textContent: '▸' }), h('span', { textContent: '설명' }), preview);
+      return h('div', { className: 'desc' }, toggle, box);
+    };
     const card = (f, i) => h('section', { className: 'faction' },
       h('div', { className: 'factionhead' },
         h('i', { className: 'dot', style: `background:${factionColor(f)}` }),
@@ -1366,8 +1376,7 @@ async function noteForm(id) {
           for (const o of factions) o.rels = o.rels.filter(r => r.to !== f.id);
           drawFactions();
         }, 'plain mini')),
-      h('details', { open: Boolean(f.desc.trim()) }, h('summary', { textContent: '설명' }),
-        h('textarea', { className: 'field', value: f.desc, placeholder: '어떤 세력인가요? (목적·성격·구성원)', ariaLabel: '세력 설명', oninput: event => { f.desc = event.target.value; } })));
+      descBox(f));
     const add = h('input', { type: 'text', className: 'factionadd', placeholder: '세력 이름을 쓰고 Enter', ariaLabel: '세력 추가', onkeydown: event => {
       if (event.key !== 'Enter') return;
       event.preventDefault();
