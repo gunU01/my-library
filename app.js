@@ -1229,7 +1229,9 @@ async function noteForm(id) {
     keywords = hasKeyword(word) ? keywords.filter(k => tagKey(k) !== tagKey(word)) : [...keywords, word];
     drawKeywords();
   };
+  const keywordPick = h('details', {}); // kept across redraws, so it stays open while words are picked
   const drawKeywords = () => {
+    const scrolled = [...keywordPick.querySelectorAll('.words')].map(el => el.scrollLeft);
     const rows = NOTE_KEYWORDS[kind] ?? [];
     const own = h('input', { type: 'text', placeholder: '직접 입력하고 Enter', ariaLabel: '키워드 직접 입력', onkeydown: event => {
       if (event.key !== 'Enter') return;
@@ -1242,13 +1244,15 @@ async function noteForm(id) {
       h('label', { className: 'field', textContent: '키워드' }),
       h('div', { className: 'tags' }, ...keywords.map(word => button(`#${word} ✕`, () => toggleKeyword(word), 'chip'))),
       own,
-      h('details', {}, h('summary', { textContent: '키워드 골라 넣기' }),
-        ...rows.map(([group, words]) => h('div', { className: 'kwrow' }, h('b', { textContent: group }),
-          h('div', { className: 'words' }, ...words.split(' ').map(word => {
-            const chip = button(word, () => toggleKeyword(word), 'word');
-            chip.setAttribute('aria-pressed', hasKeyword(word));
-            return chip;
-          }))))));
+      keywordPick);
+    keywordPick.replaceChildren(h('summary', { textContent: '키워드 골라 넣기' }),
+      ...rows.map(([group, words]) => h('div', { className: 'kwrow' }, h('b', { textContent: group }),
+        h('div', { className: 'words' }, ...words.split(' ').map(word => {
+          const chip = button(word, () => toggleKeyword(word), 'word');
+          chip.setAttribute('aria-pressed', hasKeyword(word));
+          return chip;
+        })))));
+    keywordPick.querySelectorAll('.words').forEach((el, i) => { el.scrollLeft = scrolled[i] ?? 0; });
   };
   const worldIds = new Set(note?.worlds);
   const relations = structuredClone(note?.relations ?? []);
