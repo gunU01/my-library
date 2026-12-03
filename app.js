@@ -726,6 +726,8 @@ async function noteForm(id) {
   // Text typed under one kind stays while the kind is switched back and forth.
   const values = { ...note?.fields };
   const all = await allNotes();
+  const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
+  const noteId = note?.id ?? newId();
   // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
   const parts = structuredClone(note?.parts ?? []);
   const linkable = all.filter(n => n.id !== note?.id && (n.kind === '캐릭터' || n.kind === '세계관'));
@@ -751,6 +753,32 @@ async function noteForm(id) {
         : [h('p', { className: 'hint', textContent: '캐릭터나 세계관 노트를 먼저 만들면 여기서 연결할 수 있어요.' })]));
     };
     drawLinks();
+    // A block can point at the manuscript it became: a work, and optionally one of its episodes.
+    let read = works.some(w => w.id === block.read?.work) ? { ...block.read } : {};
+    const workSelect = h('select', { className: 'readselect', ariaLabel: '연결할 작품' },
+      h('option', { value: '', textContent: '연결 안 함' }), ...works.map(w => h('option', { value: w.id, textContent: w.title })));
+    const episodeSelect = h('select', { className: 'readselect', ariaLabel: '연결할 회차' });
+    const openRead = button('원고 열기 ›', async () => {
+      commit();
+      dialog.close();
+      if (!await persist()) return;
+      if (!note) history.replaceState(null, '', '#/note/' + noteId); // coming back opens this note, not a second new one
+      go(read.episode ? `#/read/${read.work}/${read.episode}` : '#/work/' + read.work);
+    }, 'plain');
+    const drawEpisodes = () => {
+      const work = works.find(w => w.id === read.work);
+      episodeSelect.hidden = openRead.hidden = !work;
+      episodeSelect.replaceChildren(h('option', { value: '', textContent: '작품 전체' }), ...(work?.episodes ?? []).map(e => h('option', { value: e.id, textContent: e.title })));
+      episodeSelect.value = read.episode ?? '';
+    };
+    workSelect.value = read.work ?? '';
+    workSelect.onchange = () => { read = workSelect.value ? { work: workSelect.value, episode: '' } : {}; drawEpisodes(); };
+    episodeSelect.onchange = () => { read.episode = episodeSelect.value; };
+    drawEpisodes();
+    const commit = () => {
+      Object.assign(block, { title: name.value.trim(), body: text.value, links: [...links] });
+      if (read.work) block.read = { ...read }; else delete block.read;
+    };
     let step = 0;
     let removed = false;
     dialog.append(h('div', { className: 'blocksheet' },
@@ -766,6 +794,7 @@ async function noteForm(id) {
       name,
       h('label', { className: 'field', textContent: '내용' }), text,
       h('label', { className: 'field', textContent: '연결 (등장인물·세계관)' }), chips, picker,
+      h('label', { className: 'field', textContent: '원고 연결 (A 보관함 작품)' }), workSelect, episodeSelect, openRead,
       h('div', { className: 'row' }, button('확인', () => dialog.close(), 'primary grow'))));
     dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
     dialog.onclose = () => {
@@ -773,7 +802,7 @@ async function noteForm(id) {
       const at = part.blocks.indexOf(block);
       if (removed) part.blocks.splice(at, 1);
       else {
-        Object.assign(block, { title: name.value.trim(), body: text.value, links: [...links] });
+        commit();
         swap(part.blocks, at, step);
       }
       drawPlot();
@@ -788,7 +817,8 @@ async function noteForm(id) {
       h('strong', { textContent: block.title || '제목 없는 블록' }),
       h('span', { textContent: block.body.trim().split('\n')[0] }),
       block.links.map(known).filter(Boolean).length
-        ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => n.title || '제목 없음').join(' · ') }) : null);
+        ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => n.title || '제목 없음').join(' · ') }) : null,
+      works.some(w => w.id === block.read?.work) ? h('small', { className: 'readmark', textContent: '원고 · ' + works.find(w => w.id === block.read.work).title }) : null);
     const blocks = parts.reduce((sum, part) => sum + part.blocks.length, 0);
     const letters = parts.reduce((sum, part) => sum + part.blocks.reduce((n, block) => n + block.body.length, 0), 0);
     const allFolded = parts.length > 0 && parts.every(part => collapsed.has(part.id));
@@ -900,16 +930,21 @@ async function noteForm(id) {
     h('div', { className: 'genrepick' }, ...kindButtons),
     h('div', { className: 'sheet' }, box),
     h('div', { className: 'bottombar' }, h('div', {}, remove, h('button', { className: 'primary grow', textContent: '저장' }))));
-  form.onsubmit = async event => {
-    event.preventDefault();
+  // Saves the note as it stands. Also used before jumping to a manuscript, so nothing typed is lost.
+  const persist = async () => {
     const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
-    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length) return toast('제목이나 내용을 적어주세요.');
-    const saved = { id: note?.id ?? newId(), title: title.value.trim(), body: body.value, kind, updated: Date.now() };
+    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length) { toast('제목이나 내용을 적어주세요.'); return false; }
+    const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
+    if (note?.pinned) saved.pinned = true;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
     await locked(() => saveNote(saved));
     navigator.storage?.persist?.();
-    location.replace('#/notes');
+    return true;
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (await persist()) location.replace('#/notes');
   };
   return [header(note ? '노트 수정' : '새 노트', '#/notes'), form];
 }
