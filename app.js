@@ -607,18 +607,22 @@ function shelfHeader(active, ...extra) {
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
 
 // Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
+// A field is [key, label, oneLine, alwaysShown]. The others are added with "+ 칸 추가", or appear once they hold text.
 const NOTE_FORMS = {
-  플롯: { title: ['제목', '작품이나 이야기 이름'], fields: [
-    ['logline', '한 줄 요약', true], ['setup', '발단'], ['rising', '전개'], ['crisis', '위기'], ['climax', '절정'], ['ending', '결말']] },
+  플롯: { title: ['제목', '플롯 이름'], fields: [['logline', '설명', false, true]] },
   세계관: { title: ['세계 이름', '예: 아르카디아 대륙'], fields: [
-    ['place', '시대·장소', true], ['rules', '규칙과 설정 (마법·기술·법칙)'], ['groups', '세력과 집단'], ['terms', '용어']] },
+    ['worldline', '한 줄 소개', true, true], ['place', '시대·장소', true], ['rules', '규칙과 설정 (마법·기술·법칙)'], ['groups', '세력과 집단'], ['terms', '용어']] },
   캐릭터: { title: ['이름', '캐릭터 이름'], fields: [
-    ['role', '역할', true], ['age', '나이·성별', true], ['look', '외모'], ['personality', '성격'], ['past', '과거와 배경'],
+    ['charline', '한 줄 소개', true, true], ['role', '역할', true], ['age', '나이·성별', true], ['look', '외모'], ['personality', '성격'], ['past', '과거와 배경'],
     ['goal', '목표와 욕망'], ['weak', '약점과 결핍'], ['relations', '관계'], ['speech', '말투']] },
   기타: { title: ['제목', '제목'], fields: [] },
 };
 
 function notePreview(note) {
+  if (note.parts?.length) {
+    const blocks = note.parts.reduce((sum, part) => sum + part.blocks.length, 0);
+    return `파트 ${note.parts.length}개 · 블록 ${blocks}개`;
+  }
   const texts = Object.values(NOTE_FORMS).flatMap(f => f.fields).map(([key]) => note.fields?.[key]);
   const first = [...texts, note.body].find(t => t?.trim());
   return first ? first.trim().split('\n')[0] : '';
@@ -660,19 +664,123 @@ async function noteForm(id) {
   let kind = note?.kind ?? (NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : NOTE_KINDS[0]);
   // Text typed under one kind stays while the kind is switched back and forth.
   const values = { ...note?.fields };
+  const all = await allNotes();
+  // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
+  const parts = structuredClone(note?.parts ?? []);
+  const linkable = all.filter(n => n.id !== note?.id && (n.kind === '캐릭터' || n.kind === '세계관'));
+  const known = id => linkable.find(n => n.id === id);
+  const plotBox = h('div', { className: 'plot' });
+  const swap = (list, i, step) => {
+    const j = i + step;
+    if (j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
+  };
+
+  const openBlock = (part, block) => {
+    const dialog = h('dialog', { className: 'ask blockdialog' });
+    const name = h('input', { type: 'text', className: 'subtitle', value: block.title, placeholder: '블록 제목' });
+    const text = h('textarea', { className: 'field', value: block.body, placeholder: '내용을 입력하세요...' });
+    const links = new Set(block.links);
+    const chips = h('div', { className: 'tags' });
+    const picker = h('div', { className: 'linkpick' });
+    const drawLinks = () => {
+      const linked = [...links].map(known).filter(Boolean);
+      chips.replaceChildren(...linked.map(n => button(`${n.kind} · ${n.title || '제목 없음'} ✕`, () => { links.delete(n.id); drawLinks(); }, 'chip')));
+      const free = linkable.filter(n => !links.has(n.id));
+      picker.replaceChildren(...(linkable.length ? free.map(n => button(`+ ${n.kind} · ${n.title || '제목 없음'}`, () => { links.add(n.id); drawLinks(); }, 'choicebox'))
+        : [h('p', { className: 'hint', textContent: '캐릭터나 세계관 노트를 먼저 만들면 여기서 연결할 수 있어요.' })]));
+    };
+    drawLinks();
+    let step = 0;
+    let removed = false;
+    dialog.append(h('div', { className: 'blocksheet' },
+      h('p', { className: 'hint', textContent: '↰ ' + (part.title || '파트') }),
+      name,
+      h('label', { className: 'field', textContent: '내용' }), text,
+      h('label', { className: 'field', textContent: '연결 (등장인물·세계관)' }), chips, picker,
+      h('div', { className: 'row' },
+        button('▲', () => { step = -1; dialog.close(); }),
+        button('▼', () => { step = 1; dialog.close(); }),
+        button('삭제', async () => {
+          if ((block.title || block.body || links.size || name.value || text.value) && !await ask('이 블록을 지울까요?', { ok: '지우기', danger: true })) return;
+          removed = true;
+          dialog.close();
+        }, 'danger'),
+        button('확인', () => dialog.close(), 'primary grow'))));
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    dialog.onclose = () => {
+      dialog.remove();
+      const at = part.blocks.indexOf(block);
+      if (removed) part.blocks.splice(at, 1);
+      else {
+        Object.assign(block, { title: name.value.trim(), body: text.value, links: [...links] });
+        swap(part.blocks, at, step);
+      }
+      drawPlot();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  };
+
+  const drawPlot = () => {
+    const card = (part, block) => h('button', { type: 'button', className: 'block', onclick: () => openBlock(part, block) },
+      h('strong', { textContent: block.title || '제목 없는 블록' }),
+      h('span', { textContent: block.body.trim().split('\n')[0] }),
+      block.links.map(known).filter(Boolean).length
+        ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => n.title || '제목 없음').join(' · ') }) : null);
+    plotBox.replaceChildren(...parts.map((part, at) => h('section', { className: 'part' },
+      h('div', { className: 'parthead' },
+        h('input', { type: 'text', className: 'parttitle', value: part.title, placeholder: '파트 이름', oninput: event => { part.title = event.target.value; } }),
+        h('em', { textContent: String(part.blocks.length) }),
+        button('▲', () => { swap(parts, at, -1); drawPlot(); }, 'plain mini'),
+        button('▼', () => { swap(parts, at, 1); drawPlot(); }, 'plain mini'),
+        button('✕', async () => {
+          if (part.blocks.length && !await ask(`"${part.title || '파트'}" 파트와 블록 ${part.blocks.length}개를 지울까요?`, { ok: '지우기', danger: true })) return;
+          parts.splice(at, 1);
+          drawPlot();
+        }, 'plain mini')),
+      h('input', { type: 'text', className: 'partdesc', value: part.desc, placeholder: '파트 설명', oninput: event => { part.desc = event.target.value; } }),
+      ...part.blocks.map(block => card(part, block)),
+      button('+ 블록', () => { const block = { id: newId(), title: '', body: '', links: [] }; part.blocks.push(block); drawPlot(); openBlock(part, block); }, 'plain addfield'))),
+      button('+ 새 파트', () => { parts.push({ id: newId(), title: '', desc: '', blocks: [] }); drawPlot(); plotBox.querySelectorAll('.parttitle')[parts.length - 1].focus(); }, 'plain addfield'));
+  };
+  drawPlot();
   const title = h('input', { type: 'text', id: 'note-title', className: 'subtitle' });
   const body = h('textarea', { id: 'note-body', className: 'body', value: note?.body ?? '' });
   const box = h('div', {});
+  const added = new Set();
+  const chooser = rest => {
+    const dialog = h('dialog', { className: 'ask' });
+    dialog.append(h('div', {}, h('p', { textContent: '추가할 칸을 고르세요.' }),
+      h('div', { className: 'genrepick' }, ...rest.map(([key, label]) => button(label, () => {
+        added.add(key);
+        dialog.close();
+        draw();
+        document.getElementById('note-' + key)?.focus();
+      }, 'choicebox'))),
+      h('div', { className: 'row' }, button('닫기', () => dialog.close(), 'grow'))));
+    dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
+    dialog.onclose = () => dialog.remove();
+    document.body.append(dialog);
+    dialog.showModal();
+  };
+  const used = !note ? [] : all.filter(n => n.parts).flatMap(plot => plot.parts.flatMap(part =>
+    part.blocks.filter(block => block.links?.includes(note.id)).map(block => ({ plot, part, block }))));
   const draw = () => {
     const form = NOTE_FORMS[kind];
+    const shown = form.fields.filter(([key, , , always]) => always || added.has(key) || values[key]?.trim());
+    const rest = form.fields.filter(f => !shown.includes(f));
     title.placeholder = form.title[1];
     box.replaceChildren(h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
-      ...form.fields.flatMap(([key, label, short]) => {
+      ...shown.flatMap(([key, label, short]) => {
         const input = h(short ? 'input' : 'textarea', { id: 'note-' + key, className: 'field', value: values[key] ?? '', oninput: () => { values[key] = input.value; } });
         if (short) input.type = 'text';
         return [h('label', { htmlFor: 'note-' + key, className: 'field', textContent: label }), input];
       }),
-      form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body);
+      rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
+      ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
+        : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body]),
+      ...(used.length ? [h('label', { className: 'field', textContent: '이 노트가 나오는 플롯' }),
+        h('ul', { className: 'usedin' }, ...used.map(u => h('li', {}, h('a', { href: '#/note/' + u.plot.id, textContent: `${u.plot.title || '제목 없음'} › ${u.part.title || '파트'} › ${u.block.title || '블록'}` }))))] : []));
     body.className = form.fields.length ? 'body memo' : 'body';
     body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
   };
@@ -693,9 +801,10 @@ async function noteForm(id) {
   form.onsubmit = async event => {
     event.preventDefault();
     const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
-    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length) return toast('제목이나 내용을 적어주세요.');
+    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length) return toast('제목이나 내용을 적어주세요.');
     const saved = { id: note?.id ?? newId(), title: title.value.trim(), body: body.value, kind, updated: Date.now() };
     if (Object.keys(fields).length) saved.fields = fields;
+    if (parts.length) saved.parts = parts;
     await locked(() => saveNote(saved));
     navigator.storage?.persist?.();
     location.replace('#/notes');
