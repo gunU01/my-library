@@ -268,9 +268,12 @@ const COLLECT_ERRORS = {
   operation_timeout: '시간이 너무 오래 걸려 멈췄습니다. 다시 시작하면 이어받습니다.',
   http_error: '사이트가 오류 응답을 보냈습니다. 잠시 뒤 다시 시작하세요.',
 };
+// A block message ends with the moment it happened, which stays when the rest is replaced.
 function explainError(text) {
-  const [, code, rest] = /^(\w+): ([\s\S]*)$/.exec(text) ?? [];
-  return Object.hasOwn(COLLECT_ERRORS, code) ? COLLECT_ERRORS[code] ?? rest : text;
+  const at = / \(차단 시각 [\d: -]+\)$/.exec(text)?.[0] ?? '';
+  const message = text.slice(0, text.length - at.length);
+  const [, code, rest] = /^(\w+): ([\s\S]*)$/.exec(message) ?? [];
+  return (Object.hasOwn(COLLECT_ERRORS, code) ? COLLECT_ERRORS[code] ?? rest : message) + at;
 }
 
 const COLLECT_REASONS = {
