@@ -1002,7 +1002,7 @@ async function mapScreen() {
       g.append(el('circle', { cx: x, cy: y, r, class: 'ring plain' }), el('text', { x, y: y + 4, class: 'mapname' }, [...name][0]));
     }
     g.append(el('text', { x, y: y + r + 16, class: 'mapfull' }, [...name].slice(0, 9).join('')));
-    if (sub) g.append(el('text', { x, y: y + r + 31, class: 'mapsub' }, `(${[...sub].slice(0, 12).join('')})`));
+    if (sub) g.append(el('text', { x, y: y + r + 31, class: 'mapsub' }, `(${[...sub].slice(0, 20).join('')})`));
     nodeOf.set(id, g);
     return g;
   });
