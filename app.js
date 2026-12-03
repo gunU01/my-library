@@ -678,6 +678,7 @@ function noteRow(note) {
 
 let noteQuery = '';
 let noteSearchOpen = false;
+let noteTags = new Set(); // keywords picked in the search, all of which a note must have
 
 // Everything a note says, so that one search box finds it by title, text, plot block or linked name.
 function noteText(note, names) {
@@ -700,7 +701,7 @@ async function notesScreen() {
   create.ariaLabel = '새 노트';
   const find = button('', async () => {
     noteSearchOpen = !noteSearchOpen;
-    if (!noteSearchOpen) noteQuery = '';
+    if (!noteSearchOpen) { noteQuery = ''; noteTags = new Set(); }
     await render();
     document.querySelector('.notesearch')?.focus();
   }, 'plain iconbutton');
@@ -708,13 +709,15 @@ async function notesScreen() {
   find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
   find.setAttribute('aria-pressed', noteSearchOpen);
   const list = h('div', {});
+  const hasTag = (note, tag) => (note.keywords ?? []).some(k => tagKey(k) === tagKey(tag));
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => noteText(n, names).includes(w)))
+    const searching = words.length > 0 || noteTags.size > 0;
+    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => noteText(n, names).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
       .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
     list.replaceChildren(notes.length
-      ? h('section', {}, h('h2', {}, words.length ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
-      : words.length
+      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
+      : searching
         ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '찾는 노트가 없어요' })))
         : h('div', { className: 'empty' },
           h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
@@ -722,12 +725,42 @@ async function notesScreen() {
             h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))));
   };
   drawList();
+
+  // The keyword table of the search: the preset groups of the open tab (with how many notes use each word),
+  // then the words the notes use that are not in the presets. Pick several and a note must have all of them.
+  const keyBox = h('div', { className: 'kw notekeys' });
+  const drawKeys = () => {
+    const tally = new Map();
+    for (const n of all.filter(n => !kind || n.kind === kind)) for (const word of n.keywords ?? []) {
+      const entry = tally.get(tagKey(word)) ?? { word, count: 0 };
+      entry.count++;
+      tally.set(tagKey(word), entry);
+    }
+    const presets = NOTE_KEYWORDS[kind] ?? [];
+    const known = new Set(presets.flatMap(([, words]) => words.split(' ').map(tagKey)));
+    const rows = presets.map(([group, words]) => [group, words.split(' ').map(word => ({ word, count: tally.get(tagKey(word))?.count ?? 0 }))]);
+    const own = [...tally.values()].filter(t => !known.has(tagKey(t.word))).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word, 'ko'));
+    if (own.length) rows.push([presets.length ? '내 키워드' : '키워드', own]);
+    keyBox.replaceChildren(...rows.map(([group, words]) => h('div', { className: 'kwrow' }, h('b', { textContent: group }),
+      h('div', { className: 'words' }, ...words.map(({ word, count }) => {
+        const chip = button(count ? `${word} ${count}` : word, () => {
+          const have = [...noteTags].find(t => tagKey(t) === tagKey(word));
+          if (have) noteTags.delete(have); else noteTags.add(word);
+          drawKeys();
+          drawList();
+        }, count ? 'word' : 'word unused');
+        chip.setAttribute('aria-pressed', [...noteTags].some(t => tagKey(t) === tagKey(word)));
+        return chip;
+      })))));
+  };
+  drawKeys();
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
     oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
     shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), create),
     all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
+    all.length && noteSearchOpen ? keyBox : null,
     list,
   ];
 }
@@ -1964,7 +1997,7 @@ async function render() {
   if (!unlocked) return;
   const seq = ++renderSeq;
   const [, screen = '', workId, episodeId] = location.hash.split('/');
-  if (!['notes', 'note'].includes(screen)) { noteSearchOpen = false; noteQuery = ''; }
+  if (!['notes', 'note'].includes(screen)) { noteSearchOpen = false; noteQuery = ''; noteTags = new Set(); }
   const work = workId ? await getWork(workId) : null;
   const episode = work?.episodes.find(e => e.id === episodeId);
 
