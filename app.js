@@ -767,7 +767,7 @@ async function notesScreen() {
 
 // The relationship map, in the style of a drama's character chart: characters in circles (a portrait if they
 // have one), grouped inside dotted outlines with a name tab, joined by coloured lines that carry a word. Only
-// characters with a relation appear. A group is their world, or a plot they appear in.
+// characters with a relation appear. With two or more worlds each world gets its own box.
 async function mapScreen() {
   const all = await allNotes();
   const byId = new Map(all.map(n => [n.id, n]));
@@ -788,12 +788,14 @@ async function mapScreen() {
     edges.set(key, edge);
   }
   const inMap = new Set([...edges.values()].flatMap(e => [e.a, e.b]));
+  // Boxes only help when there are several worlds to tell apart. With one world, or none, everyone shares
+  // one open canvas, which keeps the lines short.
+  const worldOf = id => (byId.get(id).worlds ?? []).map(w => byId.get(w)).find(n => n?.kind === '세계관');
+  const boxed = new Set([...inMap].map(id => worldOf(id)?.id).filter(Boolean)).size >= 2;
   const groupOf = id => {
-    const world = (byId.get(id).worlds ?? []).map(w => byId.get(w)).find(n => n?.kind === '세계관');
-    if (world) return { key: 'w:' + world.id, title: '세계관 · ' + (world.title || '제목 없음'), order: 0 };
-    const plot = all.find(n => n.parts?.some(p => p.blocks.some(b => b.links?.includes(id))));
-    if (plot) return { key: 'p:' + plot.id, title: '플롯 · ' + (plot.title || '제목 없음'), order: 1 };
-    return { key: 'none', title: '소속 없음', order: 2 };
+    if (!boxed) return { key: 'all', title: '', order: 0, plain: true };
+    const world = worldOf(id);
+    return world ? { key: 'w:' + world.id, title: '세계관 · ' + (world.title || '제목 없음'), order: 0 } : { key: 'none', title: '소속 없음', order: 1 };
   };
   const groups = new Map();
   for (const id of inMap) {
@@ -825,7 +827,8 @@ async function mapScreen() {
 
   // Inside each group the characters start on a grid; the lines pull related ones together, everyone pushes
   // everyone away, well-connected ones drift to the middle, and no two ever overlap. No randomness.
-  const W = 480, PAD = 8, CELL_W = 116, CELL_H = 124, TAB = 30;
+  // A wide canvas: it grows with the number of characters, and the view can zoom and move over it freely.
+  const W = Math.max(480, Math.round(Math.sqrt(inMap.size) * 240)), PAD = 8, CELL_W = 116, CELL_H = 124, TAB = 30;
   const place = (g, top) => {
     const n = g.ids.length;
     const inside = new Set(g.ids);
@@ -899,7 +902,7 @@ async function mapScreen() {
     for (const [id, p] of pos) spot.set(id, p);
     const label = `${g.title}  ${g.ids.length}`;
     const tabWidth = 20 + [...label].length * 9.5;
-    boxes.push(el('g', {},
+    if (!g.plain) boxes.push(el('g', {},
       el('rect', { x: box.x, y: box.y, width: box.w, height: box.h - 8, rx: 22, class: 'mapbox' }),
       el('rect', { x: box.x + 16, y: box.y - 11, width: tabWidth, height: 22, rx: 11, class: 'maptab' }),
       el('text', { x: box.x + 26, y: box.y + 4, class: 'maptitle' }, label)));
@@ -946,8 +949,10 @@ async function mapScreen() {
     if (e.headA) attrs['marker-start'] = `url(#arrow-${e.type})`;
     const word = e.labels.length ? e.labels.join(' / ') : e.type === '기타' ? '' : e.type;
     const [wx, wy] = word ? wordSpot(sx, sy, cx, cy, ex, ey, word) : [0, 0];
-    const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' }, el('path', attrs),
-      word ? el('text', { x: wx, y: wy, class: 'maplabel', fill: style.color }, word) : null);
+    Object.assign(e, { word: word || e.type, at: [wx || (sx + ex) / 2, wy || (sy + ey) / 2], color: style.color });
+    // Words are not written on the lines: they would pile up. Pointing at a line (or tapping it) shows its word on top.
+    const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' }, el('path', attrs), el('path', { d: attrs.d, class: 'maphit' }));
+    g.hit = g.lastChild;
     lineOf.set(e, g);
     return g;
   });
@@ -979,21 +984,126 @@ async function mapScreen() {
     return h('span', {}, sample, type);
   }));
 
-  // Zoom with the buttons and scroll to move. Tapping a character lights it and its relations and dims the rest.
-  const wrap = h('div', { className: 'mapwrap' }, svg);
-  let zoom = 1;
-  const applyZoom = () => { svg.style.width = zoom * 100 + '%'; };
-  applyZoom();
-  const zoomBy = factor => {
-    const before = [wrap.scrollLeft + wrap.clientWidth / 2, wrap.scrollTop + wrap.clientHeight / 2].map(v => v / svg.clientWidth);
-    zoom = Math.min(3.2, Math.max(0.8, zoom * factor));
-    applyZoom();
-    requestAnimationFrame(() => {
-      wrap.scrollLeft = before[0] * svg.clientWidth - wrap.clientWidth / 2;
-      wrap.scrollTop = before[1] * svg.clientWidth * (top / W) - wrap.clientHeight / 2;
-    });
+  // The top layer holds the word of the line being pointed at, and the words of the picked character's lines.
+  const tagRect = el('rect', { rx: 5 }), tagText = el('text', {});
+  const tag = el('g', { class: 'maptag', visibility: 'hidden' }, tagRect, tagText);
+  const topLayer = el('g', { class: 'maptop' }, tag);
+  svg.append(topLayer);
+  let tagTimer = 0;
+  const hideTag = () => { clearTimeout(tagTimer); tag.setAttribute('visibility', 'hidden'); };
+  const showTag = (edge, clientX, clientY) => {
+    const point = svg.createSVGPoint();
+    Object.assign(point, { x: clientX, y: clientY });
+    const at = point.matrixTransform(svg.getScreenCTM().inverse());
+    const unit = vb.w / (view.clientWidth || 1);
+    tagText.textContent = edge.word === edge.type ? edge.type : `${edge.word} · ${edge.type}`;
+    tagText.setAttribute('fill', edge.color);
+    tagText.setAttribute('x', at.x);
+    tagText.setAttribute('y', at.y - 14 * unit);
+    tag.setAttribute('visibility', 'visible');
+    const b = tagText.getBBox(), pad = 6 * unit;
+    for (const [k, v] of Object.entries({ x: b.x - pad, y: b.y - pad / 2, width: b.width + 2 * pad, height: b.height + pad, stroke: edge.color })) tagRect.setAttribute(k, v);
   };
+
+  // The map is a vector canvas shown through a window: wheel or pinch to zoom around the pointer, drag to move,
+  // double tap to zoom in, and the buttons for a steady step. Tapping a character lights it and its relations.
   const card = h('div', { className: 'mapcard', hidden: true });
+  const view = h('div', { className: 'mapview' }, svg, card);
+  const box = { x: 0, y: 0, w: W, h: top }; // what is drawn
+  const vb = { x: 0, y: 0, w: W, h: top };  // what the window shows
+  let aspect = 1, fitW = W, tween = 0, dragged = false;
+  const show = () => {
+    svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`);
+    svg.classList.toggle('far', vb.w > fitW * 1.3); // zoomed out: drop the small print
+    svg.style.setProperty('--u', (vb.w / (view.clientWidth || 1)).toFixed(4)); // one screen pixel in map units, so tags keep their size
+  };
+  const fitView = () => {
+    const pad = 24, w = Math.max(box.w + 2 * pad, (box.h + 2 * pad) * aspect);
+    fitW = w;
+    return { x: box.w / 2 - w / 2, y: box.h / 2 - w / aspect / 2, w, h: w / aspect };
+  };
+  const zoomView = (factor, cx, cy) => { // cx, cy: a point of the window in 0..1 that stays where it is
+    const w = Math.min(fitW * 3, Math.max(fitW / 9, vb.w / factor)), h = w / aspect;
+    return { x: vb.x + cx * vb.w - cx * w, y: vb.y + cy * vb.h - cy * h, w, h };
+  };
+  const goTo = (target, ms = 280) => {
+    cancelAnimationFrame(tween);
+    const from = { ...vb }, start = performance.now();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+    if (!ms) { Object.assign(vb, target); show(); return; } // no animation: jump straight there
+    const step = now => {
+      const t = ms ? Math.min(1, (now - start) / ms) : 1, k = 1 - (1 - t) ** 3;
+      for (const key of ['x', 'y', 'w', 'h']) vb[key] = from[key] + (target[key] - from[key]) * k;
+      show();
+      if (t < 1) tween = requestAnimationFrame(step);
+    };
+    tween = requestAnimationFrame(step);
+  };
+  const place01 = (clientX, clientY) => {
+    const r = view.getBoundingClientRect();
+    return [(clientX - r.left) / r.width, (clientY - r.top) / r.height];
+  };
+  let first = true;
+  new ResizeObserver(() => {
+    const r = view.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    aspect = r.width / r.height;
+    if (first) { first = false; Object.assign(vb, fitView()); } else { fitView(); vb.h = vb.w / aspect; }
+    show();
+  }).observe(view);
+
+  const pointers = new Map(); // pointerId -> { x, y, sx, sy }
+  view.addEventListener('pointerdown', event => {
+    if (event.button > 0) return;
+    cancelAnimationFrame(tween);
+    hideTag();
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY, sx: event.clientX, sy: event.clientY });
+    dragged = false;
+  });
+  view.addEventListener('pointermove', event => {
+    const p = pointers.get(event.pointerId);
+    if (!p) return;
+    const r = view.getBoundingClientRect();
+    if (pointers.size >= 2) {
+      const [a, b] = [...pointers.values()];
+      const before = Math.hypot(a.x - b.x, a.y - b.y), midBefore = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      p.x = event.clientX; p.y = event.clientY;
+      const after = Math.hypot(a.x - b.x, a.y - b.y), mid = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+      const [cx, cy] = place01(...mid);
+      Object.assign(vb, zoomView(before ? after / before : 1, cx, cy));
+      vb.x -= (mid[0] - midBefore[0]) / r.width * vb.w;
+      vb.y -= (mid[1] - midBefore[1]) / r.height * vb.h;
+      dragged = true;
+      show();
+      return;
+    }
+    if (!dragged && Math.hypot(event.clientX - p.sx, event.clientY - p.sy) < 6) return; // still a tap
+    if (!dragged) { dragged = true; try { view.setPointerCapture(event.pointerId); } catch { /* not essential */ } }
+    vb.x -= (event.clientX - p.x) / r.width * vb.w;
+    vb.y -= (event.clientY - p.y) / r.height * vb.h;
+    p.x = event.clientX; p.y = event.clientY;
+    show();
+  });
+  const release = event => {
+    pointers.delete(event.pointerId);
+    if (!pointers.size) setTimeout(() => { dragged = false; }, 0); // the click that follows a drag must not pick a character
+  };
+  view.addEventListener('pointerup', release);
+  view.addEventListener('pointercancel', release);
+  view.addEventListener('wheel', event => {
+    event.preventDefault();
+    cancelAnimationFrame(tween);
+    hideTag();
+    const [cx, cy] = place01(event.clientX, event.clientY);
+    Object.assign(vb, zoomView(Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0018)), cx, cy));
+    show();
+  }, { passive: false });
+  view.addEventListener('dblclick', event => {
+    if (event.target.closest('.mapnode, .mapcard')) return;
+    goTo(zoomView(1.9, ...place01(event.clientX, event.clientY)));
+  });
+  card.addEventListener('pointerdown', event => event.stopPropagation());
+
   let selected = null;
   const select = id => {
     selected = selected === id ? null : id;
@@ -1006,22 +1116,41 @@ async function mapScreen() {
     }
     for (const [nid, g] of nodeOf) { g.classList.toggle('on', near.has(nid)); g.classList.toggle('self', nid === selected); }
     card.hidden = selected === null;
+    for (const old of topLayer.querySelectorAll('.seltag')) old.remove();
+    hideTag();
     if (selected === null) return;
+    for (const [e] of lineOf) if ((e.a === selected || e.b === selected) && e.word) topLayer.append(el('text', { x: e.at[0], y: e.at[1], class: 'seltag', fill: e.color }, e.word));
     const me = byId.get(selected);
     const rels = [...edges.values()].filter(e => e.a === selected || e.b === selected)
       .map(e => `[${e.type}] ${byId.get(e.a === selected ? e.b : e.a).title || '제목 없음'}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
     card.replaceChildren(h('strong', { textContent: me.title || '제목 없음' }), h('small', { textContent: [subtitle(selected), ...rels].filter(Boolean).join('\n') }),
       link('노트 열기 ›', '#/note/' + selected, 'button plain'));
   };
+  for (const [edge, g] of lineOf) {
+    g.hit.addEventListener('pointermove', event => { if (event.pointerType === 'mouse' && !dragged && !pointers.size) showTag(edge, event.clientX, event.clientY); });
+    g.hit.addEventListener('pointerleave', event => { if (event.pointerType === 'mouse') hideTag(); });
+    g.hit.addEventListener('click', event => {
+      if (dragged) return;
+      showTag(edge, event.clientX, event.clientY);
+      clearTimeout(tagTimer);
+      tagTimer = setTimeout(hideTag, 2800); // a tap has no hover to end it
+    });
+  }
   for (const [id, g] of nodeOf) {
-    g.addEventListener('click', () => select(id));
+    g.addEventListener('click', () => { if (!dragged) select(id); });
     g.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(id); } });
   }
-  svg.addEventListener('click', event => { if (event.target === svg || event.target.classList?.contains('mapbox')) { if (selected) select(selected); } });
-  const tools = h('div', { className: 'maptools' },
-    h('small', { textContent: `캐릭터 ${inMap.size}명 · 관계 ${edges.size}개` }),
-    h('div', {}, button('−', () => zoomBy(1 / 1.3), 'plain mini'), button('+', () => zoomBy(1.3), 'plain mini'), button('맞춤', () => { zoom = 1; applyZoom(); }, 'plain mini')));
-  return [back, tools, legend, wrap, card];
+  svg.addEventListener('click', event => { if (!dragged && selected && (event.target === svg || event.target.classList?.contains('mapbox'))) select(selected); });
+  // The map fills the whole screen. Back, the counts, the zoom buttons and the legend float over it.
+  const bar = h('div', { className: 'mapbar' },
+    h('div', { className: 'maprow' },
+      link('‹', '#/notes', 'button plain mapback'),
+      h('strong', { textContent: '관계도' }),
+      h('small', { textContent: `캐릭터 ${inMap.size}명 · 관계 ${edges.size}개` }),
+      h('div', { className: 'mapzoom' }, button('−', () => goTo(zoomView(1 / 1.5, 0.5, 0.5)), 'plain mini'), button('+', () => goTo(zoomView(1.5, 0.5, 0.5)), 'plain mini'),
+        button('맞춤', () => goTo(fitView()), 'plain mini'))),
+    legend);
+  return [h('div', { className: 'mapscreen' }, view, bar)];
 }
 
 async function noteForm(id) {
