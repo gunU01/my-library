@@ -335,28 +335,7 @@ async function importCollected(url, workId, title, confirm = null) {
     // A re-sort alone changes nothing in the count, so the order is compared too.
     const reordered = episodes.some((e, i) => e !== work.episodes[i]);
     if (count || reordered || Object.keys(patch).length) await saveWork({ ...work, ...patch, episodes });
-    if (count || reordered) {
-      const known = new Set(work.episodes.map(e => e.id));
-      store('lastImport', importRecord(load('lastImport', null), work, work.episodes.map(e => e.id),
-        episodes.filter(e => !known.has(e.id)).map(e => e.id), Date.now(), !workId));
-    }
     return { count, reordered, workId: count || workId ? work.id : null, title: work.title };
-  });
-}
-
-// Takes back the last import: the episodes it added go, and the others get their old order back.
-async function undoImport() {
-  const record = load('lastImport', null);
-  if (!record) return null;
-  return locked(async () => {
-    const work = await getWork(record.workId);
-    if (work) {
-      const episodes = undoneImport(work.episodes, record);
-      if (record.created && !episodes.length) await removeWork(work.id);
-      else await saveWork({ ...work, episodes });
-    }
-    drop('lastImport');
-    return { title: record.title, count: record.added.length, found: Boolean(work) };
   });
 }
 
@@ -417,7 +396,6 @@ async function collectScreen() {
         remember({ workId: result.workId });
       }
       total += result.count;
-      showUndo();
       note.textContent = total ? `자동으로 ${total}개 회차를 서재에 넣었습니다.` : '';
       navigator.storage?.persist?.();
     } catch (error) {
@@ -470,26 +448,13 @@ async function collectScreen() {
     if (await ask(`차단된 작업이 ${blocked}개 있습니다. 이 사이트에서 수집을 계속해도 되는지 확인했나요?`, { ok: '확인했고 계속하기' })) await begin(true);
   }));
   unblock.hidden = true;
-  const undo = button('', async () => {
-    const record = load('lastImport', null);
-    if (!record || !await ask(`"${record.title}"에 방금 넣은 ${record.added.length}개 회차를 서재에서 빼고, 회차 순서를 넣기 전으로 되돌릴까요?`, { ok: '되돌리기', danger: true })) return;
-    const done = await undoImport();
-    showUndo();
-    toast(done?.found ? `${done.count}개 회차를 뺐습니다.` : '되돌릴 작품이 서재에 없습니다.');
-  });
-  const showUndo = () => {
-    const record = load('lastImport', null);
-    undo.hidden = !record;
-    undo.textContent = record ? `방금 넣은 회차 되돌리기 (${record.title}, ${record.added.length}개)` : '';
-  };
-  showUndo();
   const importButton = button('완료한 회차를 서재에 넣기', guarded(async () => {
     const workId = target.value;
     importButton.disabled = true;
     try {
       const result = await importCollected(address(), workId, name.value.trim(), message => ask(message + '\n\n그래도 넣을까요?', { ok: '그래도 넣기' }));
       if (result.declined) return toast('넣지 않았습니다.');
-      if (!result.count && result.reordered) { showUndo(); return toast('회차 순서를 맞췄습니다.'); }
+      if (!result.count && result.reordered) return toast('회차 순서를 맞췄습니다.');
       if (!result.count) return toast('새로 넣을 회차가 없습니다.');
       remember({ workId: result.workId });
       navigator.storage?.persist?.();
@@ -534,7 +499,6 @@ async function collectScreen() {
     h('label', { htmlFor: 'collect-work', textContent: '넣을 작품' }), target, nameRow,
     h('label', { className: 'check' }, auto, ' 완료되면 자동으로 서재에 넣기 (이 화면을 열어 둔 동안)'), note,
     h('div', { className: 'row' }, importButton),
-    undo,
     h('p', { className: 'hint', textContent: '이미 넣은 회차는 건너뛰고, 새 회차는 회차 순서에 맞춰 넣습니다.' }),
   ];
 }

@@ -12,7 +12,7 @@
 | DOM 도우미, 대화상자 | `h` `button` `link` `header` `go` `toast` `svgEl` `icon` `showDialog` `ask` |
 | 설정 | `applySettings` `setSetting` `settingsPanel` |
 | 목록 공통 | `coverImage` `resumePoint` `workRow` `backupSection` |
-| 수집(크롤러 서버 연결) | `collectorRequest` `explainError` `importCollected` `undoImport` `collectScreen` |
+| 수집(크롤러 서버 연결) | `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | 서재 화면 | `openMenu` `libraryScreen` `shelfHeader` |
 | 노트 목록과 보기 | `notesScreen` `noteRow` `notePreview` `noteText` |
 | 관계 지도 | `mapScreen` |
@@ -30,7 +30,7 @@
 
 | 파일 | 내용 |
 | --- | --- |
-| `lib.js` | 순수 로직: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `newCollected` `importRecord` `undoneImport`, 제목 처리 `titlesMatch` `plainTitle` `sortedByNumber`, 읽기 화면의 쪽 계산 |
+| `lib.js` | 순수 로직: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `newCollected`, 제목 처리 `titlesMatch` `plainTitle` `sortedByNumber`, 읽기 화면의 쪽 계산 |
 | `sync.js` | 병합 `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, GitHub `githubApi` `blobSha` `syncOnce` |
 | `seal.js` | 접근 키 잠금 `seal` `open` `isStrongPhrase` |
 | `keywords.js` | 키워드 데이터 |
