@@ -693,19 +693,19 @@ async function noteForm(id) {
     let step = 0;
     let removed = false;
     dialog.append(h('div', { className: 'blocksheet' },
-      h('p', { className: 'hint', textContent: '↰ ' + (part.title || '파트') }),
-      name,
-      h('label', { className: 'field', textContent: '내용' }), text,
-      h('label', { className: 'field', textContent: '연결 (등장인물·세계관)' }), chips, picker,
-      h('div', { className: 'row' },
-        button('▲', () => { step = -1; dialog.close(); }),
-        button('▼', () => { step = 1; dialog.close(); }),
+      h('div', { className: 'blocktools' },
+        h('span', { className: 'hint', textContent: '↰ ' + (part.title || '파트') }),
+        button('위로', () => { step = -1; dialog.close(); }, 'plain'),
+        button('아래로', () => { step = 1; dialog.close(); }, 'plain'),
         button('삭제', async () => {
           if ((block.title || block.body || links.size || name.value || text.value) && !await ask('이 블록을 지울까요?', { ok: '지우기', danger: true })) return;
           removed = true;
           dialog.close();
-        }, 'danger'),
-        button('확인', () => dialog.close(), 'primary grow'))));
+        }, 'plain remove')),
+      name,
+      h('label', { className: 'field', textContent: '내용' }), text,
+      h('label', { className: 'field', textContent: '연결 (등장인물·세계관)' }), chips, picker,
+      h('div', { className: 'row' }, button('확인', () => dialog.close(), 'primary grow'))));
     dialog.onclick = event => { if (event.target === dialog) dialog.close(); };
     dialog.onclose = () => {
       dialog.remove();
@@ -770,7 +770,7 @@ async function noteForm(id) {
     const shown = form.fields.filter(([key, , , always]) => always || added.has(key) || values[key]?.trim());
     const rest = form.fields.filter(f => !shown.includes(f));
     title.placeholder = form.title[1];
-    box.replaceChildren(h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
+    box.replaceChildren(...[h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
       ...shown.flatMap(([key, label, short]) => {
         const input = h(short ? 'input' : 'textarea', { id: 'note-' + key, className: 'field', value: values[key] ?? '', oninput: () => { values[key] = input.value; } });
         if (short) input.type = 'text';
@@ -780,7 +780,7 @@ async function noteForm(id) {
       ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
         : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body]),
       ...(used.length ? [h('label', { className: 'field', textContent: '이 노트가 나오는 플롯' }),
-        h('ul', { className: 'usedin' }, ...used.map(u => h('li', {}, h('a', { href: '#/note/' + u.plot.id, textContent: `${u.plot.title || '제목 없음'} › ${u.part.title || '파트'} › ${u.block.title || '블록'}` }))))] : []));
+        h('ul', { className: 'usedin' }, ...used.map(u => h('li', {}, h('a', { href: '#/note/' + u.plot.id, textContent: `${u.plot.title || '제목 없음'} › ${u.part.title || '파트'} › ${u.block.title || '블록'}` }))))] : [])].filter(Boolean));
     body.className = form.fields.length ? 'body memo' : 'body';
     body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
   };
