@@ -1257,7 +1257,18 @@ async function noteForm(id) {
     if (!portraitPick.files[0]) return;
     try { portrait = await shrinkImage(portraitPick.files[0], { size: 200, square: true }); drawCharacter(); } catch { alert('이미지를 읽을 수 없습니다.'); }
   } });
-  const characterBox = h('div', {});
+  // A character's form is long, so it is split into sections that fold. The same elements are reused on every
+  // redraw, so each stays open or shut as it was left.
+  const section = (label, open = false) => {
+    const summary = h('small', {});
+    const content = h('div', {});
+    return { summary, content, box: h('details', { className: 'group', open }, h('summary', {}, h('span', { textContent: label }), summary), content) };
+  };
+  const basicSection = section('기본 정보', true);
+  const worldSection = section('세계관·원작');
+  const relationSection = section('관계');
+  const memoSection = section('메모', Boolean(note?.body?.trim()));
+  const portraitBox = h('div', {});
   const drawCharacter = () => {
     const world = id => worldChoices.find(n => n.id === id);
     const person = id => otherCharacters.find(n => n.id === id);
@@ -1272,37 +1283,45 @@ async function noteForm(id) {
       ...originOptions.map(n => h('option', { value: n.id, textContent: (n.title || '제목 없음') + (worldsOf(n) ? ` · ${worldsOf(n)}` : '') })));
     originSelect.value = originId;
     const rows = relations.filter(r => person(r.to)).map(r => h('div', { className: 'relrow' },
-      h('strong', { textContent: person(r.to).title || '제목 없음' }),
+      h('div', { className: 'relhead' },
+        h('strong', { textContent: person(r.to).title || '제목 없음' }),
+        button('✕', () => { relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini')),
       h('input', { type: 'text', value: r.label, placeholder: '관계 (예: 라이벌)', ariaLabel: '관계', oninput: event => { r.label = event.target.value; } }),
-      button('✕', () => { relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini'),
-      h('div', { className: 'reltypes' }, ...Object.keys(REL_TYPES).map(type => {
+      h('small', { textContent: '종류 (선 색)' }),
+      h('div', { className: 'reltypes', role: 'group', ariaLabel: '관계 종류' }, ...Object.keys(REL_TYPES).map(type => {
         const chip = button(type, () => { r.type = r.type === type ? '' : type; drawCharacter(); }, 'choicebox');
         chip.style.setProperty('--rel', REL_TYPES[type].color);
         chip.setAttribute('aria-pressed', (r.type || '기타') === type && Boolean(r.type));
         return chip;
-      }),
-      h('span', { className: 'reldirs', role: 'group', ariaLabel: '화살표 방향' }, ...REL_DIRS.map(([dir, mark, name]) => {
-        const chip = button(mark, () => { r.dir = dir; drawCharacter(); }, 'choicebox');
+      })),
+      h('small', { textContent: '화살표 방향' }),
+      h('div', { className: 'reldirs', role: 'group', ariaLabel: '화살표 방향' }, ...REL_DIRS.map(([dir, mark, name]) => {
+        const chip = button('', () => { r.dir = dir; drawCharacter(); }, 'choicebox');
+        chip.append(h('b', { textContent: mark, ariaHidden: 'true' }), h('small', { textContent: name.replace('화살표 ', '') }));
         chip.title = chip.ariaLabel = name;
         chip.setAttribute('aria-pressed', r.dir === dir);
         return chip;
-      })))));
+      }))));
     const related = new Set(relations.map(r => r.to));
     const relPicker = h('div', { className: 'linkpick' }, ...(otherCharacters.length
       ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { relations.push({ to: n.id, label: '', dir: 'none' }); drawCharacter(); }, 'choicebox'))
       : [h('p', { className: 'hint', textContent: '다른 캐릭터 노트를 만들면 여기서 관계를 이을 수 있어요.' })]));
-    characterBox.replaceChildren(
+    portraitBox.replaceChildren(
+      h('label', { className: 'field', textContent: '사진 (관계도에 나와요)' }),
+      h('div', { className: 'portraitpick' },
+        portrait ? h('img', { className: 'portrait', src: portrait, alt: '' }) : h('span', { className: 'portrait empty', textContent: [...(title.value || '?')][0] }),
+        button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick));
+    worldSection.content.replaceChildren(...[
       h('label', { className: 'field', textContent: '소속 세계관' }),
       h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, () => { worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
       worldPicker,
       h('label', { className: 'field', textContent: '원작 인물 (패러디 버전이라면)' }), originSelect,
-      ...(originId ? [button(`원작 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain')] : []),
-      ...noteLinks('이 인물의 패러디 버전', all.filter(n => n.kind === '캐릭터' && n.origin === noteId)),
-      h('label', { className: 'field', textContent: '사진 (관계도에 나와요)' }),
-      h('div', { className: 'portraitpick' },
-        portrait ? h('img', { className: 'portrait', src: portrait, alt: '' }) : h('span', { className: 'portrait empty', textContent: [...(title.value || '?')][0] }),
-        button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick),
-      h('label', { className: 'field', textContent: '관계 (종류는 선 색, 화살표는 따로 정해요)' }), ...rows, relPicker);
+      originId ? button(`원작 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain') : null,
+      ...noteLinks('이 인물의 패러디 버전', all.filter(n => n.kind === '캐릭터' && n.origin === noteId))].filter(Boolean));
+    worldSection.summary.textContent = [...worldIds].map(world).filter(Boolean).map(n => n.title || '제목 없음').join(', ');
+    relationSection.content.replaceChildren(
+      h('p', { className: 'hint', textContent: '관계도의 선이 돼요. 종류는 선 색, 화살표는 따로 정해요.' }), ...rows, relPicker);
+    relationSection.summary.textContent = rows.length ? `${rows.length}명` : '';
   };
   // A world's factions: cards joined by lines (ally / enemy / belongs to), drawn as a small diagram under the cards.
   const FACTION_COLORS = ['#ff8a98', '#78b4ff', '#a9cf8f', '#ffb472', '#c7a6ff', '#7fd6d0', '#e8d37a', '#8f8f8f'];
@@ -1594,11 +1613,7 @@ async function noteForm(id) {
     const asked = form.fields.find(([key, , , , question]) => question && !values[key]?.trim() && !skipped.has(key));
     const filled = form.fields.filter(([key]) => values[key]?.trim()).length;
     title.placeholder = form.title[1];
-    box.replaceChildren(...[
-      form.fields.some(f => f[4]) ? h('div', { className: 'gauge', title: '채운 칸' },
-        h('div', { className: 'bar' }, h('i', { style: `width:${Math.round(filled / form.fields.length * 100)}%` })),
-        h('small', { textContent: `완성도 ${filled}/${form.fields.length}` })) : null,
-      h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
+    const entries = [
       ...shown.flatMap(([key, label, short]) => {
         const input = h(short ? 'input' : 'textarea', { id: 'note-' + key, className: 'field', value: values[key] ?? '', oninput: () => { values[key] = input.value; } });
         if (short) input.type = 'text';
@@ -1609,11 +1624,26 @@ async function noteForm(id) {
       NOTE_KEYWORDS[kind] ? keywordBox : null,
       asked ? questionCard(asked) : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
-      kind === '캐릭터' ? characterBox : null,
-      ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
-        : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body]),
+    ].filter(Boolean);
+    let content;
+    if (kind === '캐릭터') {
+      basicSection.content.replaceChildren(portraitBox, ...entries);
+      memoSection.content.replaceChildren(body);
+      content = [basicSection.box, worldSection.box, relationSection.box, memoSection.box];
+    } else {
+      content = [...entries,
+        ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
+          : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body])];
+    }
+    box.replaceChildren(...[
+      form.fields.some(f => f[4]) ? h('div', { className: 'gauge', title: '채운 칸' },
+        h('div', { className: 'bar' }, h('i', { style: `width:${Math.round(filled / form.fields.length * 100)}%` })),
+        h('small', { textContent: `완성도 ${filled}/${form.fields.length}` })) : null,
+      h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
+      ...content,
       ...(used.length ? [h('label', { className: 'field', textContent: '이 노트가 나오는 플롯' }),
         h('ul', { className: 'usedin' }, ...used.map(u => h('li', {}, h('a', { href: '#/note/' + u.plot.id, textContent: `${u.plot.title || '제목 없음'} › ${u.part.title || '파트'} › ${u.block.title || '블록'}` }))))] : [])].filter(Boolean));
+    body.ariaLabel = form.fields.length ? '메모' : '내용';
     body.className = form.fields.length ? 'body memo' : 'body';
     body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
   };
