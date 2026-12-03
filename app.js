@@ -598,7 +598,7 @@ async function libraryScreen() {
 function shelfHeader(active, ...extra) {
   const tab = (name, href) => h('a', { textContent: name, href, className: 'shelf', ariaLabel: name + ' 보관함', ariaCurrent: name === active ? 'page' : null });
   const bar = header('보관함', null, ...extra);
-  bar.querySelector('h1').append(h('span', { className: 'shelves' }, tab('A', '#/'), tab('B', '#/notes')));
+  bar.querySelector('h1').prepend(h('span', { className: 'shelves' }, tab('A', '#/'), tab('B', '#/notes')));
   return bar;
 }
 
