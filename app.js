@@ -604,6 +604,15 @@ function shelfHeader(active, ...extra) {
   return bar;
 }
 
+// Relation kinds: the colour and line of each on the map. 애정 points both ways, 가족 and 기타 are plain lines,
+// 조력 and 적대 point from the character that names the relation to the other one.
+const REL_TYPES = {
+  애정: { color: '#ff8a98', dash: '', heads: 'both' },
+  조력: { color: '#78b4ff', dash: '', heads: 'dir' },
+  가족: { color: '#a9cf8f', dash: '', heads: 'none' },
+  적대: { color: '#ffb472', dash: '4 4', heads: 'dir' },
+  기타: { color: '#8f8f8f', dash: '', heads: 'none' },
+};
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
 
 // Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
@@ -718,18 +727,23 @@ async function notesScreen() {
   ];
 }
 
-// The relationship map: only characters that have a relation. They are gathered into their world,
-// or into a plot they appear in; the rest go under "소속 없음". Lines carry the word for the relation.
+// The relationship map, in the style of a drama's character chart: characters in circles (a portrait if they
+// have one), grouped inside dotted outlines with a name tab, joined by coloured lines that carry a word. Only
+// characters with a relation appear. A group is their world, or a plot they appear in.
 async function mapScreen() {
   const all = await allNotes();
   const byId = new Map(all.map(n => [n.id, n]));
   const chars = all.filter(n => n.kind === '캐릭터');
-  const edges = new Map();
+  const edges = new Map(); // one per pair and kind of relation
   for (const c of chars) for (const r of c.relations ?? []) {
-    if (!byId.get(r.to) || byId.get(r.to).kind !== '캐릭터') continue;
-    const key = [c.id, r.to].sort().join('|');
-    const edge = edges.get(key) ?? { a: [c.id, r.to].sort()[0], b: [c.id, r.to].sort()[1], labels: [] };
-    if (r.label) edge.labels.push(r.label);
+    const other = byId.get(r.to);
+    if (!other || other.kind !== '캐릭터') continue;
+    const type = REL_TYPES[r.type] ? r.type : '기타';
+    const [a, b] = [c.id, r.to].sort();
+    const key = `${a}|${b}|${type}`;
+    const edge = edges.get(key) ?? { a, b, type, dirs: new Set(), labels: [] };
+    edge.dirs.add(c.id === a ? 'ab' : 'ba');
+    if (r.label && !edge.labels.includes(r.label)) edge.labels.push(r.label);
     edges.set(key, edge);
   }
   const inMap = new Set([...edges.values()].flatMap(e => [e.a, e.b]));
@@ -757,96 +771,160 @@ async function mapScreen() {
   const el = (tag, attrs = {}, ...kids) => {
     const node = document.createElementNS(NS, tag);
     for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
-    node.append(...kids);
+    node.append(...kids.filter(Boolean));
     return node;
   };
   const degree = new Map();
   for (const e of edges.values()) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
+  const radius = id => 20 + Math.min(degree.get(id) ?? 0, 6) * 1.5; // the more relations, the bigger
+  const subtitle = id => {
+    const f = byId.get(id).fields ?? {};
+    return [f.age, f.role].filter(x => x?.trim()).map(x => x.trim()).join(' / ');
+  };
 
-  // Each group is a box. Inside it the characters start on a grid, then the relations pull related ones
-  // together and everyone pushes everyone else away. No randomness, so the picture is the same every time.
-  const W = 480, PAD = 8, CELL_W = 112, CELL_H = 104;
+  // Inside each group the characters start on a grid; the lines pull related ones together, everyone pushes
+  // everyone away, well-connected ones drift to the middle, and no two ever overlap. No randomness.
+  const W = 480, PAD = 8, CELL_W = 116, CELL_H = 140, TAB = 30;
   const place = (g, top) => {
     const n = g.ids.length;
-    const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * PAD - 40) / CELL_W)));
+    const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * PAD - 30) / CELL_W)));
     const rows = Math.ceil(n / cols);
-    const box = { x: PAD, y: top, w: W - 2 * PAD, h: 64 + rows * CELL_H };
+    const box = { x: PAD, y: top, w: W - 2 * PAD, h: TAB + 40 + rows * CELL_H };
     const inside = new Set(g.ids);
     const links = [...edges.values()].filter(e => inside.has(e.a) && inside.has(e.b));
     const order = [...g.ids].sort((a, b) => degree.get(b) - degree.get(a) || a.localeCompare(b));
+    const mid = [box.x + box.w / 2, box.y + TAB + 20 + (rows * CELL_H) / 2];
     const pos = new Map(order.map((id, i) => {
       const row = Math.floor(i / cols), col = i % cols;
       const inRow = row === rows - 1 ? n - row * cols : cols;
-      const x = box.x + box.w / 2 + (col - (inRow - 1) / 2) * CELL_W;
-      return [id, [x, box.y + 64 + row * CELL_H + 8]];
+      return [id, [mid[0] + (col - (inRow - 1) / 2) * CELL_W, box.y + TAB + 40 + row * CELL_H - 18]];
     }));
-    for (let step = 0; step < 260; step++) {
-      const cool = 1 - step / 260;
+    for (let step = 0; step < 280; step++) {
+      const cool = 1 - step / 280;
       const push = new Map(order.map(id => [id, [0, 0]]));
       for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
         const [a, b] = [pos.get(order[i]), pos.get(order[k])];
         let dx = a[0] - b[0], dy = a[1] - b[1];
-        const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2);
-        const f = 12000 / d2;
+        const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2), f = 13000 / d2;
         dx /= d; dy /= d;
         push.get(order[i])[0] += dx * f; push.get(order[i])[1] += dy * f;
         push.get(order[k])[0] -= dx * f; push.get(order[k])[1] -= dy * f;
       }
       for (const e of links) {
         const [a, b] = [pos.get(e.a), pos.get(e.b)];
-        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1);
-        const f = (d - 96) * 0.04;
+        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = (d - 136) * 0.04;
         push.get(e.a)[0] += dx / d * f; push.get(e.a)[1] += dy / d * f;
         push.get(e.b)[0] -= dx / d * f; push.get(e.b)[1] -= dy / d * f;
       }
       for (const id of order) {
-        const p = pos.get(id), f = push.get(id);
-        p[0] = Math.min(box.x + box.w - 42, Math.max(box.x + 42, p[0] + Math.max(-14, Math.min(14, f[0])) * cool));
-        p[1] = Math.min(box.y + box.h - 40, Math.max(box.y + 62, p[1] + Math.max(-14, Math.min(14, f[1])) * cool));
+        const p = pos.get(id), f = push.get(id), pull = 0.003 * (degree.get(id) ?? 0);
+        f[0] += (mid[0] - p[0]) * pull; f[1] += (mid[1] - p[1]) * pull;
+        p[0] = Math.min(box.x + box.w - 50, Math.max(box.x + 50, p[0] + Math.max(-14, Math.min(14, f[0])) * cool));
+        p[1] = Math.min(box.y + box.h - 66, Math.max(box.y + TAB + 30, p[1] + Math.max(-14, Math.min(14, f[1])) * cool));
       }
-      // Circles never touch: anything closer than this is pushed apart, whatever the pull of the lines.
+      // A circle with its name under it needs a box this big; boxes never overlap, whatever the lines pull.
       for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
         const [a, b] = [pos.get(order[i]), pos.get(order[k])];
-        const dx = a[0] - b[0], dy = a[1] - b[1], d = Math.max(Math.hypot(dx, dy), 0.01), gap = (68 - d) / 2;
-        if (gap <= 0) continue;
-        a[0] += dx / d * gap; a[1] += dy / d * gap;
-        b[0] -= dx / d * gap; b[1] -= dy / d * gap;
+        const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 112 - Math.abs(dy);
+        if (ox <= 0 || oy <= 0) continue;
+        if (ox < oy) { const m = Math.sign(dx || 1) * ox / 2; a[0] += m; b[0] -= m; } else { const m = Math.sign(dy || 1) * oy / 2; a[1] += m; b[1] -= m; }
       }
     }
     return { box, pos };
   };
 
-  let top = PAD;
+  let top = TAB;
   const boxes = [], spot = new Map();
   for (const g of ordered) {
     const { box, pos } = place(g, top);
     for (const [id, p] of pos) spot.set(id, p);
-    boxes.push(el('g', {}, el('rect', { x: box.x, y: box.y, width: box.w, height: box.h - 8, rx: 18, class: 'mapbox' }),
-      el('text', { x: box.x + 18, y: box.y + 28, class: 'maptitle' }, `${g.title}  ${g.ids.length}`)));
-    top += box.h + 4;
+    const label = `${g.title}  ${g.ids.length}`;
+    const tabWidth = 20 + [...label].length * 9.5;
+    boxes.push(el('g', {},
+      el('rect', { x: box.x, y: box.y, width: box.w, height: box.h - 8, rx: 22, class: 'mapbox' }),
+      el('rect', { x: box.x + 16, y: box.y - 11, width: tabWidth, height: 22, rx: 11, class: 'maptab' }),
+      el('text', { x: box.x + 26, y: box.y + 4, class: 'maptitle' }, label)));
+    top += box.h + 8;
   }
+
+  // Lines: curved a little when two characters share more than one relation, with arrowheads by kind.
+  const defs = el('defs');
+  for (const [type, style] of Object.entries(REL_TYPES)) {
+    if (style.heads === 'none') continue;
+    defs.append(el('marker', { id: 'arrow-' + type, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 8, markerHeight: 8, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' },
+      el('path', { d: 'M0,0 L10,5 L0,10 z', fill: style.color })));
+  }
+  const pairCount = new Map();
+  for (const e of edges.values()) pairCount.set(e.a + '|' + e.b, (pairCount.get(e.a + '|' + e.b) ?? 0) + 1);
+  const pairSeen = new Map();
+  // A line's word sits where it covers no name or circle and no other word, tried from the middle outwards.
+  const taken = [...spot].map(([id, [x, y]]) => [x - 50, y - radius(id) - 2, x + 50, y + radius(id) + 36]);
+  const wordSpot = (sx, sy, cx, cy, ex, ey, word) => {
+    const w = [...word].length * 13 + 10;
+    let first = null;
+    for (const t of [0.5, 0.38, 0.62, 0.28, 0.72, 0.2, 0.8]) {
+      const px = (1 - t) ** 2 * sx + 2 * (1 - t) * t * cx + t * t * ex, py = (1 - t) ** 2 * sy + 2 * (1 - t) * t * cy + t * t * ey - 4;
+      const rect = [px - w / 2, py - 14, px + w / 2, py + 4];
+      first ??= [px, py, rect];
+      if (!taken.some(r => rect[0] < r[2] && rect[2] > r[0] && rect[1] < r[3] && rect[3] > r[1])) { taken.push(rect); return [px, py]; }
+    }
+    taken.push(first[2]);
+    return [first[0], first[1]];
+  };
   const manyEdges = edges.size > 10;
   const lineOf = new Map();
   const lines = [...edges.values()].map(e => {
+    const style = REL_TYPES[e.type];
     const [x1, y1] = spot.get(e.a), [x2, y2] = spot.get(e.b);
-    const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' },
-      el('line', { x1, y1, x2, y2, class: 'mapedge' }),
-      e.labels.length ? el('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 3, class: 'maplabel' }, e.labels.join(' / ')) : null);
+    const d = Math.max(Math.hypot(x2 - x1, y2 - y1), 1), ux = (x2 - x1) / d, uy = (y2 - y1) / d;
+    const r1 = radius(e.a) + 3, r2 = radius(e.b) + 3;
+    const [sx, sy, ex, ey] = [x1 + ux * r1, y1 + uy * r1, x2 - ux * r2, y2 - uy * r2];
+    const pair = e.a + '|' + e.b, k = pairSeen.get(pair) ?? 0, m = pairCount.get(pair);
+    pairSeen.set(pair, k + 1);
+    const bend = (k - (m - 1) / 2) * 34;
+    const cx = (sx + ex) / 2 - uy * bend, cy = (sy + ey) / 2 + ux * bend;
+    const attrs = { d: `M${sx},${sy} Q${cx},${cy} ${ex},${ey}`, class: 'mapedge', stroke: style.color, fill: 'none' };
+    if (style.dash) attrs['stroke-dasharray'] = style.dash;
+    const toB = style.heads === 'both' || (style.heads === 'dir' && e.dirs.has('ab'));
+    const toA = style.heads === 'both' || (style.heads === 'dir' && e.dirs.has('ba'));
+    if (toB) attrs['marker-end'] = `url(#arrow-${e.type})`;
+    if (toA) attrs['marker-start'] = `url(#arrow-${e.type})`;
+    const word = e.labels.length ? e.labels.join(' / ') : e.type === '기타' ? '' : e.type;
+    const [wx, wy] = word ? wordSpot(sx, sy, cx, cy, ex, ey, word) : [0, 0];
+    const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' }, el('path', attrs),
+      word ? el('text', { x: wx, y: wy, class: 'maplabel', fill: style.color }, word) : null);
     lineOf.set(e, g);
     return g;
   });
+
   const nodeOf = new Map();
   const nodes = [...spot].map(([id, [x, y]]) => {
-    const name = byId.get(id).title || '?';
-    const r = 21 + Math.min(degree.get(id) ?? 0, 6) * 1.6; // the more relations, the bigger
-    const g = el('g', { class: 'mapnode', tabindex: 0, role: 'button', 'aria-label': name, style: `transform-origin:${x}px ${y}px` },
-      el('circle', { cx: x, cy: y, r }),
-      el('text', { x, y: y + 4.5, class: 'mapname' }, [...name].slice(0, 3).join('')),
-      [...name].length > 3 ? el('text', { x, y: y + r + 15, class: 'mapfull' }, [...name].slice(0, 9).join('')) : null);
+    const note = byId.get(id), name = note.title || '?', r = radius(id), sub = subtitle(id);
+    const g = el('g', { class: 'mapnode', tabindex: 0, role: 'button', 'aria-label': name, style: `transform-origin:${x}px ${y}px` });
+    if (note.image) {
+      g.append(el('clipPath', { id: 'clip-' + id }, el('circle', { cx: x, cy: y, r })),
+        el('image', { href: note.image, x: x - r, y: y - r, width: r * 2, height: r * 2, 'clip-path': `url(#clip-${id})`, preserveAspectRatio: 'xMidYMid slice' }),
+        el('circle', { cx: x, cy: y, r, class: 'ring' }));
+    } else {
+      g.append(el('circle', { cx: x, cy: y, r, class: 'ring plain' }), el('text', { x, y: y + 6, class: 'mapname' }, [...name][0]));
+    }
+    g.append(el('text', { x, y: y + r + 16, class: 'mapfull' }, [...name].slice(0, 9).join('')));
+    if (sub) g.append(el('text', { x, y: y + r + 31, class: 'mapsub' }, `(${[...sub].slice(0, 12).join('')})`));
     nodeOf.set(id, g);
     return g;
   });
-  const svg = el('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'group', 'aria-label': '캐릭터 관계도' }, ...boxes, ...lines, ...nodes);
+  const svg = el('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'group', 'aria-label': '캐릭터 관계도' }, defs, ...boxes, ...lines, ...nodes);
+
+  // Legend: the kinds of relation in use, drawn the way they appear on the map.
+  const usedTypes = Object.keys(REL_TYPES).filter(type => [...edges.values()].some(e => e.type === type));
+  const legend = h('div', { className: 'maplegend' }, ...usedTypes.map(type => {
+    const style = REL_TYPES[type];
+    const sample = el('svg', { viewBox: '0 0 36 12', width: 36, height: 12, 'aria-hidden': 'true' },
+      el('line', { x1: 3, y1: 6, x2: style.heads === 'none' ? 33 : 28, y2: 6, stroke: style.color, 'stroke-width': 1.4, ...(style.dash ? { 'stroke-dasharray': style.dash } : {}) }),
+      style.heads !== 'none' ? el('path', { d: 'M28,2.5 L35,6 L28,9.5 z', fill: style.color }) : null,
+      style.heads === 'both' ? el('path', { d: 'M8,2.5 L1,6 L8,9.5 z', fill: style.color }) : null);
+    return h('span', {}, sample, type);
+  }));
 
   // Zoom with the buttons and scroll to move. Tapping a character lights it and its relations and dims the rest.
   const wrap = h('div', { className: 'mapwrap' }, svg);
@@ -878,8 +956,8 @@ async function mapScreen() {
     if (selected === null) return;
     const me = byId.get(selected);
     const rels = [...edges.values()].filter(e => e.a === selected || e.b === selected)
-      .map(e => `${byId.get(e.a === selected ? e.b : e.a).title || '제목 없음'}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
-    card.replaceChildren(h('strong', { textContent: me.title || '제목 없음' }), h('small', { textContent: rels.join('\n') }),
+      .map(e => `[${e.type}] ${byId.get(e.a === selected ? e.b : e.a).title || '제목 없음'}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
+    card.replaceChildren(h('strong', { textContent: me.title || '제목 없음' }), h('small', { textContent: [subtitle(selected), ...rels].filter(Boolean).join('\n') }),
       link('노트 열기 ›', '#/note/' + selected, 'button plain'));
   };
   for (const [id, g] of nodeOf) {
@@ -890,7 +968,7 @@ async function mapScreen() {
   const tools = h('div', { className: 'maptools' },
     h('small', { textContent: `캐릭터 ${inMap.size}명 · 관계 ${edges.size}개` }),
     h('div', {}, button('−', () => zoomBy(1 / 1.3), 'plain mini'), button('+', () => zoomBy(1.3), 'plain mini'), button('맞춤', () => { zoom = 1; applyZoom(); }, 'plain mini')));
-  return [back, tools, wrap, card];
+  return [back, tools, legend, wrap, card];
 }
 
 async function noteForm(id) {
@@ -908,6 +986,11 @@ async function noteForm(id) {
   let pinned = Boolean(note?.pinned);
   const worldIds = new Set(note?.worlds);
   const relations = structuredClone(note?.relations ?? []);
+  let portrait = note?.image ?? '';
+  const portraitPick = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    if (!portraitPick.files[0]) return;
+    try { portrait = await shrinkImage(portraitPick.files[0], { size: 200, square: true }); drawCharacter(); } catch { alert('이미지를 읽을 수 없습니다.'); }
+  } });
   const characterBox = h('div', {});
   const drawCharacter = () => {
     const world = id => worldChoices.find(n => n.id === id);
@@ -918,7 +1001,13 @@ async function noteForm(id) {
     const rows = relations.filter(r => person(r.to)).map(r => h('div', { className: 'relrow' },
       h('strong', { textContent: person(r.to).title || '제목 없음' }),
       h('input', { type: 'text', value: r.label, placeholder: '관계 (예: 라이벌)', ariaLabel: '관계', oninput: event => { r.label = event.target.value; } }),
-      button('✕', () => { relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini')));
+      button('✕', () => { relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini'),
+      h('div', { className: 'reltypes' }, ...Object.keys(REL_TYPES).map(type => {
+        const chip = button(type, () => { r.type = r.type === type ? '' : type; drawCharacter(); }, 'choicebox');
+        chip.style.setProperty('--rel', REL_TYPES[type].color);
+        chip.setAttribute('aria-pressed', (r.type || '기타') === type && Boolean(r.type));
+        return chip;
+      }))));
     const related = new Set(relations.map(r => r.to));
     const relPicker = h('div', { className: 'linkpick' }, ...(otherCharacters.length
       ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { relations.push({ to: n.id, label: '' }); drawCharacter(); }, 'choicebox'))
@@ -927,7 +1016,11 @@ async function noteForm(id) {
       h('label', { className: 'field', textContent: '소속 세계관' }),
       h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, () => { worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
       worldPicker,
-      h('label', { className: 'field', textContent: '관계' }), ...rows, relPicker);
+      h('label', { className: 'field', textContent: '사진 (관계도에 나와요)' }),
+      h('div', { className: 'portraitpick' },
+        portrait ? h('img', { className: 'portrait', src: portrait, alt: '' }) : h('span', { className: 'portrait empty', textContent: [...(title.value || '?')][0] }),
+        button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick),
+      h('label', { className: 'field', textContent: '관계 (종류를 고르면 선 모양이 정해져요: 조력·적대는 이 캐릭터에서 상대로 향해요)' }), ...rows, relPicker);
   };
   drawCharacter();
   // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
@@ -1141,7 +1234,8 @@ async function noteForm(id) {
     if (pinned) saved.pinned = true;
     if (worldIds.size) saved.worlds = [...worldIds];
     const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
-    if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim() }));
+    if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}) }));
+    if (portrait && kind === '캐릭터') saved.image = portrait;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
     await locked(() => saveNote(saved));
@@ -1197,9 +1291,16 @@ async function noteForm(id) {
 }
 
 // Covers are shrunk before saving so the library stays light.
-async function shrinkImage(file) {
+async function shrinkImage(file, { size = 480, square = false } = {}) {
   const image = await createImageBitmap(file);
-  const scale = Math.min(1, 480 / Math.max(image.width, image.height));
+  if (square) {
+    // A portrait: the middle square of the picture, shrunk to `size`.
+    const side = Math.min(image.width, image.height), out = Math.min(size, side);
+    const canvas = h('canvas', { width: out, height: out });
+    canvas.getContext('2d').drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, out, out);
+    return canvas.toDataURL('image/jpeg', 0.8);
+  }
+  const scale = Math.min(1, size / Math.max(image.width, image.height));
   const canvas = h('canvas', { width: Math.round(image.width * scale), height: Math.round(image.height * scale) });
   canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', 0.82);
