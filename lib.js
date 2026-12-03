@@ -207,6 +207,13 @@ function newCollected(episodes, items, added) {
   return result;
 }
 
+// The library work that already holds one of these collected episodes. Importing "as a new work"
+// from an address that was imported before adds to that work instead of making a second one.
+function collectedWork(works, items) {
+  const ids = new Set(items.map(item => 'crawl-' + item.key));
+  return works.find(work => work.episodes.some(e => ids.has(e.id)));
+}
+
 // Whether the title read from the work's page is the library work's title. Spaces and case are
 // ignored and one title may hold the other ("[분류] 작품 제목" holds "작품 제목"). An unknown
 // page title cannot disagree.
@@ -248,4 +255,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
