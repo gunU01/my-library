@@ -328,3 +328,7 @@ input.notesearch { width: 100%; font: inherit; font-size: 16px; min-height: 44px
 .plotstats { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
 .plotstats button.mini { color: var(--accent); }
 button.iconbutton[aria-pressed="true"] { color: var(--accent); }
+
+select.readselect { width: 100%; min-height: 44px; margin-top: 6px; padding: 0 10px; font: inherit; font-size: 15px; border: 0; border-radius: 10px; background: #232323; color: var(--fg); }
+button.block small.readmark { color: var(--sub); }
+.blocksheet > button.plain { margin-top: 6px; color: var(--accent); }
