@@ -626,7 +626,6 @@ const NOTE_FORMS = {
     ['past', '과거와 배경', false, false, '지금의 모습을 만든 사건이 있다면 무엇인가요?'],
     ['goal', '목표와 욕망', false, false, '이 인물이 가장 원하는 것은 무엇인가요?'],
     ['weak', '약점과 결핍', false, false, '가장 들키고 싶지 않은 약점은 무엇인가요?'],
-    ['relations', '관계', false],
     ['speech', '말투', false, false, '이 인물만의 말버릇이 있나요?']] },
   기타: { title: ['제목', '제목'], fields: [] },
 };
@@ -712,11 +711,87 @@ async function notesScreen() {
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
     oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
-    shelfHeader('B', ...(all.length ? [find] : []), create),
+    shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), create),
     all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
     list,
   ];
+}
+
+// The relationship map: only characters that have a relation. They are gathered into their world,
+// or into a plot they appear in; the rest go under "소속 없음". Lines carry the word for the relation.
+async function mapScreen() {
+  const all = await allNotes();
+  const byId = new Map(all.map(n => [n.id, n]));
+  const chars = all.filter(n => n.kind === '캐릭터');
+  const edges = new Map();
+  for (const c of chars) for (const r of c.relations ?? []) {
+    if (!byId.get(r.to) || byId.get(r.to).kind !== '캐릭터') continue;
+    const key = [c.id, r.to].sort().join('|');
+    const edge = edges.get(key) ?? { a: [c.id, r.to].sort()[0], b: [c.id, r.to].sort()[1], labels: [] };
+    if (r.label) edge.labels.push(r.label);
+    edges.set(key, edge);
+  }
+  const inMap = new Set([...edges.values()].flatMap(e => [e.a, e.b]));
+  const groupOf = id => {
+    const world = (byId.get(id).worlds ?? []).map(w => byId.get(w)).find(n => n?.kind === '세계관');
+    if (world) return { key: 'w:' + world.id, title: '세계관 · ' + (world.title || '제목 없음'), order: 0 };
+    const plot = all.find(n => n.parts?.some(p => p.blocks.some(b => b.links?.includes(id))));
+    if (plot) return { key: 'p:' + plot.id, title: '플롯 · ' + (plot.title || '제목 없음'), order: 1 };
+    return { key: 'none', title: '소속 없음', order: 2 };
+  };
+  const groups = new Map();
+  for (const id of inMap) {
+    const g = groupOf(id);
+    if (!groups.has(g.key)) groups.set(g.key, { ...g, ids: [] });
+    groups.get(g.key).ids.push(id);
+  }
+  const ordered = [...groups.values()].sort((a, b) => a.order - b.order);
+  const back = header('관계도', '#/notes');
+  if (!ordered.length) {
+    return [back, h('div', { className: 'empty' }, h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
+      h('p', {}, h('strong', { textContent: '아직 이어진 관계가 없어요' }),
+        h('span', { textContent: '캐릭터 노트의 "관계"에서 다른 캐릭터와 이어 보세요.' })))];
+  }
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs = {}, ...kids) => {
+    const node = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+    node.append(...kids);
+    return node;
+  };
+  const W = 360;
+  const spot = new Map();
+  const boxes = [];
+  let top = 8;
+  for (const g of ordered) {
+    const n = g.ids.length;
+    const R = n < 3 ? 0 : Math.max(52, Math.min(100, n * 18));
+    const height = 2 * R + 108;
+    const cx = W / 2, cy = top + 38 + R + 22;
+    const side = boxes.length % 2 ? 70 : -70; // a lone character leans to alternate sides so lines do not run through names
+    g.ids.forEach((id, i) => {
+      if (n < 3) return spot.set(id, [n === 1 ? cx + side : cx + (i ? 75 : -75), cy]);
+      const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
+      spot.set(id, [cx + R * Math.cos(angle), cy + R * Math.sin(angle)]);
+    });
+    boxes.push(el('g', {}, el('rect', { x: 6, y: top, width: W - 12, height: height - 8, rx: 14, class: 'mapbox' }),
+      el('text', { x: 18, y: top + 22, class: 'maptitle' }, g.title)));
+    top += height;
+  }
+  const lines = [...edges.values()].flatMap(e => {
+    const [x1, y1] = spot.get(e.a), [x2, y2] = spot.get(e.b);
+    return [el('line', { x1, y1, x2, y2, class: 'mapedge' }),
+      e.labels.length ? el('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2, class: 'maplabel' }, e.labels.join(' / ')) : null].filter(Boolean);
+  });
+  const nodes = [...spot].map(([id, [x, y]]) => {
+    const name = byId.get(id).title || '?';
+    return el('a', { href: '#/note/' + id, class: 'mapnode' }, el('circle', { cx: x, cy: y, r: 24 }),
+      el('text', { x, y: y + 4, class: 'mapname' }, [...name].slice(0, 3).join('')),
+      el('text', { x, y: y + 40, class: 'mapfull' }, [...name].slice(0, 8).join('')));
+  });
+  const svg = el('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'img', 'aria-label': '캐릭터 관계도' }, ...boxes, ...lines, ...nodes);
+  return [back, svg];
 }
 
 async function noteForm(id) {
@@ -728,6 +803,33 @@ async function noteForm(id) {
   const all = await allNotes();
   const works = (await allWorks()).sort((a, b) => a.title.localeCompare(b.title, 'ko', { numeric: true }));
   const noteId = note?.id ?? newId();
+  // Character extras: which worlds the character belongs to, and who they are related to (with a word for it).
+  const worldChoices = all.filter(n => n.kind === '세계관' && n.id !== noteId);
+  const otherCharacters = all.filter(n => n.kind === '캐릭터' && n.id !== noteId);
+  const worldIds = new Set(note?.worlds);
+  const relations = structuredClone(note?.relations ?? []);
+  const characterBox = h('div', {});
+  const drawCharacter = () => {
+    const world = id => worldChoices.find(n => n.id === id);
+    const person = id => otherCharacters.find(n => n.id === id);
+    const worldPicker = h('div', { className: 'linkpick' }, ...(worldChoices.length
+      ? worldChoices.filter(n => !worldIds.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { worldIds.add(n.id); drawCharacter(); }, 'choicebox'))
+      : [h('p', { className: 'hint', textContent: '세계관 노트를 먼저 만들면 여기서 고를 수 있어요.' })]));
+    const rows = relations.filter(r => person(r.to)).map(r => h('div', { className: 'relrow' },
+      h('strong', { textContent: person(r.to).title || '제목 없음' }),
+      h('input', { type: 'text', value: r.label, placeholder: '관계 (예: 라이벌)', ariaLabel: '관계', oninput: event => { r.label = event.target.value; } }),
+      button('✕', () => { relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini')));
+    const related = new Set(relations.map(r => r.to));
+    const relPicker = h('div', { className: 'linkpick' }, ...(otherCharacters.length
+      ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { relations.push({ to: n.id, label: '' }); drawCharacter(); }, 'choicebox'))
+      : [h('p', { className: 'hint', textContent: '다른 캐릭터 노트를 만들면 여기서 관계를 이을 수 있어요.' })]));
+    characterBox.replaceChildren(
+      h('label', { className: 'field', textContent: '소속 세계관' }),
+      h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, () => { worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
+      worldPicker,
+      h('label', { className: 'field', textContent: '관계' }), ...rows, relPicker);
+  };
+  drawCharacter();
   // A plot is parts (columns) holding blocks (cards); a block can point at character and world notes.
   const parts = structuredClone(note?.parts ?? []);
   const linkable = all.filter(n => n.id !== note?.id && (n.kind === '캐릭터' || n.kind === '세계관'));
@@ -909,6 +1011,7 @@ async function noteForm(id) {
       }),
       asked ? questionCard(asked) : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
+      kind === '캐릭터' ? characterBox : null,
       ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
         : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body]),
       ...(used.length ? [h('label', { className: 'field', textContent: '이 노트가 나오는 플롯' }),
@@ -936,6 +1039,9 @@ async function noteForm(id) {
     if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length) { toast('제목이나 내용을 적어주세요.'); return false; }
     const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
     if (note?.pinned) saved.pinned = true;
+    if (worldIds.size) saved.worlds = [...worldIds];
+    const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
+    if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim() }));
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
     await locked(() => saveNote(saved));
@@ -1541,6 +1647,7 @@ async function render() {
   else if (screen === 'search') nodes = await searchScreen();
   else if (screen === 'collect') nodes = await collectScreen();
   else if (screen === 'notes') nodes = await notesScreen();
+  else if (screen === 'map') nodes = await mapScreen();
   else if (screen === 'note' && workId) nodes = await noteForm(workId);
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);

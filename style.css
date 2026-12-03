@@ -332,3 +332,16 @@ button.iconbutton[aria-pressed="true"] { color: var(--accent); }
 select.readselect { width: 100%; min-height: 44px; margin-top: 6px; padding: 0 10px; font: inherit; font-size: 15px; border: 0; border-radius: 10px; background: #232323; color: var(--fg); }
 button.block small.readmark { color: var(--sub); }
 .blocksheet > button.plain { margin-top: 6px; color: var(--accent); }
+
+.relrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.relrow strong { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.sheet .relrow input[type="text"] { flex: 1; min-width: 0; padding: 8px 10px; background: #232323; border-radius: 8px; border: 0; }
+svg.relmap { display: block; width: 100%; height: auto; }
+.relmap .mapbox { fill: #141414; stroke: #2a2a2a; }
+.relmap .maptitle { fill: var(--sub); font-size: 11px; }
+.relmap .mapedge { stroke: #4a5a50; stroke-width: 1.5; }
+.relmap .maplabel { fill: var(--accent); font-size: 10px; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 3px; }
+.relmap .mapnode circle { fill: #10241a; stroke: var(--accent); stroke-width: 1.5; }
+.relmap .mapname { fill: var(--fg); font-size: 11px; font-weight: 700; text-anchor: middle; }
+.relmap .mapfull { fill: #bbb; font-size: 10px; text-anchor: middle; }
+.relmap .mapfull { paint-order: stroke; stroke: #141414; stroke-width: 3px; }
