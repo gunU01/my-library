@@ -309,10 +309,6 @@ ul.usedin li a { padding: 10px 2px; font-size: 13px; color: var(--accent); }
 dialog.ask .blocktools button { min-height: 36px; padding: 4px 10px; background: transparent; font-size: 13px; color: var(--sub); }
 dialog.ask .blocktools button.remove { color: #e06a5f; }
 
-li.note { display: flex; align-items: center; }
-li.note > a { flex: 1; min-width: 0; }
-li.note > button { flex: none; color: var(--sub); }
-
 input.notesearch { width: 100%; font: inherit; font-size: 16px; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border: 0; border-radius: 999px; background: #1a1a1a; color: var(--fg); }
 
 .gauge { display: flex; align-items: center; gap: 10px; padding: 12px 0 0; }

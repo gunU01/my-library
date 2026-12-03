@@ -669,18 +669,10 @@ function notePreview(note) {
 }
 
 function noteRow(note) {
-  const remove = button('', async () => {
-    if (!await ask(`"${note.title || '제목 없음'}" 노트를 지울까요?${syncNote()}`, { ok: '지우기', danger: true })) return;
-    await locked(() => removeNote(note.id));
-    await render();
-    toast('노트를 지웠습니다.');
-  }, 'plain iconbutton');
-  remove.append(icon('trash'));
-  remove.ariaLabel = '노트 삭제';
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
     h('strong', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
     h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') }),
-    note.keywords?.length ? h('small', { className: 'tagline', textContent: note.keywords.map(k => '#' + k).join(' ') }) : null), remove);
+    note.keywords?.length ? h('small', { className: 'tagline', textContent: note.keywords.map(k => '#' + k).join(' ') }) : null));
 }
 
 let noteQuery = '';
