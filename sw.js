@@ -1,15 +1,25 @@
 importScripts('lib.js');
 
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = 'my-library-v114';
+const VERSION = 'my-library-v115';
 const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'keywords.js', 'sync.js', 'seal.js', 'sealed-key.js', 'app.js', 'manifest.webmanifest', 'cat.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2', 'fonts/NanumSquareNeoTTF-bRg.woff2'];
 
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(VERSION)
-    .then(cache => cache.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
-    .then(() => self.skipWaiting()));
-});
+// Fonts are large and do not change under the same name, so an update copies them from the previous
+// version's cache instead of downloading them again. A changed font needs a new file name.
+async function install() {
+  const cache = await caches.open(VERSION);
+  const wanted = [];
+  for (const file of FILES) {
+    const kept = file.startsWith('fonts/') && await caches.match(file);
+    if (kept) await cache.put(file, kept);
+    else wanted.push(new Request(file, { cache: 'reload' }));
+  }
+  await cache.addAll(wanted);
+  await self.skipWaiting();
+}
+
+self.addEventListener('install', event => event.waitUntil(install()));
 
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys()
