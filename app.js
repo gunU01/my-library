@@ -80,6 +80,7 @@ const ICONS = {
   next: 'M9 5l7 7-7 7',
   trash: 'M4 7h16M10 7V4.500h4V7M6.500 7l1 13h9l1-13M10 11v5M14 11v5',
   close: 'M6 6l12 12M18 6L6 18',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3',
   sync: 'M19 8.500A7.500 7.500 0 0 0 5.500 9M5 4.500V9h4.500M5 15.500a7.500 7.500 0 0 0 13.500-.5M19 19.500V15h-4.500',
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   save: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
@@ -629,9 +630,17 @@ function notePreview(note) {
 }
 
 function noteRow(note) {
+  const remove = button('', async () => {
+    if (!await ask(`"${note.title || '제목 없음'}" 노트를 지울까요?${syncNote()}`, { ok: '지우기', danger: true })) return;
+    await locked(() => removeNote(note.id));
+    await render();
+    toast('노트를 지웠습니다.');
+  }, 'plain iconbutton');
+  remove.append(icon('trash'));
+  remove.ariaLabel = '노트 삭제';
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
     h('strong', { textContent: note.title || '제목 없음' }),
-    h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') })));
+    h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') })), remove);
 }
 
 async function notesScreen() {
