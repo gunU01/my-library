@@ -777,7 +777,7 @@ async function mapScreen() {
   };
   const degree = new Map();
   for (const e of edges.values()) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
-  const radius = id => 20 + Math.min(degree.get(id) ?? 0, 6) * 1.5; // the more relations, the bigger
+  const radius = id => (20 + Math.min(degree.get(id) ?? 0, 6) * 1.5) * 2 / 3; // the more relations, the bigger
   const subtitle = id => {
     const f = byId.get(id).fields ?? {};
     return [f.age, f.role].filter(x => x?.trim()).map(x => x.trim()).join(' / ');
@@ -785,7 +785,7 @@ async function mapScreen() {
 
   // Inside each group the characters start on a grid; the lines pull related ones together, everyone pushes
   // everyone away, well-connected ones drift to the middle, and no two ever overlap. No randomness.
-  const W = 480, PAD = 8, CELL_W = 116, CELL_H = 140, TAB = 30;
+  const W = 480, PAD = 8, CELL_W = 116, CELL_H = 124, TAB = 30;
   const place = (g, top) => {
     const n = g.ids.length;
     const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * PAD - 30) / CELL_W)));
@@ -813,7 +813,7 @@ async function mapScreen() {
       }
       for (const e of links) {
         const [a, b] = [pos.get(e.a), pos.get(e.b)];
-        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = (d - 136) * 0.04;
+        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = (d - 120) * 0.04;
         push.get(e.a)[0] += dx / d * f; push.get(e.a)[1] += dy / d * f;
         push.get(e.b)[0] -= dx / d * f; push.get(e.b)[1] -= dy / d * f;
       }
@@ -826,7 +826,7 @@ async function mapScreen() {
       // A circle with its name under it needs a box this big; boxes never overlap, whatever the lines pull.
       for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
         const [a, b] = [pos.get(order[i]), pos.get(order[k])];
-        const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 112 - Math.abs(dy);
+        const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 100 - Math.abs(dy);
         if (ox <= 0 || oy <= 0) continue;
         if (ox < oy) { const m = Math.sign(dx || 1) * ox / 2; a[0] += m; b[0] -= m; } else { const m = Math.sign(dy || 1) * oy / 2; a[1] += m; b[1] -= m; }
       }
@@ -907,7 +907,7 @@ async function mapScreen() {
         el('image', { href: note.image, x: x - r, y: y - r, width: r * 2, height: r * 2, 'clip-path': `url(#clip-${id})`, preserveAspectRatio: 'xMidYMid slice' }),
         el('circle', { cx: x, cy: y, r, class: 'ring' }));
     } else {
-      g.append(el('circle', { cx: x, cy: y, r, class: 'ring plain' }), el('text', { x, y: y + 6, class: 'mapname' }, [...name][0]));
+      g.append(el('circle', { cx: x, cy: y, r, class: 'ring plain' }), el('text', { x, y: y + 4, class: 'mapname' }, [...name][0]));
     }
     g.append(el('text', { x, y: y + r + 16, class: 'mapfull' }, [...name].slice(0, 9).join('')));
     if (sub) g.append(el('text', { x, y: y + r + 31, class: 'mapsub' }, `(${[...sub].slice(0, 12).join('')})`));
