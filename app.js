@@ -752,6 +752,7 @@ async function notesScreen() {
         chip.setAttribute('aria-pressed', [...noteTags].some(t => tagKey(t) === tagKey(word)));
         return chip;
       })))));
+    keyBox.querySelectorAll('.words').forEach(fadeMore);
   };
   drawKeys();
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
@@ -2139,6 +2140,14 @@ function readScreen(work, episode) {
 
 // ---------- search ----------
 
+// A keyword row scrolls sideways. A fade on its right edge says there is more, and goes at the end.
+const markMore = row => row.classList.toggle('more', row.scrollWidth - row.clientWidth - row.scrollLeft > 1);
+const moreWatch = new ResizeObserver(entries => entries.forEach(entry => markMore(entry.target)));
+function fadeMore(row) {
+  row.addEventListener('scroll', () => markMore(row), { passive: true });
+  moreWatch.observe(row); // also marks it once it is first laid out
+}
+
 // The table used both to filter a search and to tag a work.
 // selected() lists chosen keywords, toggle() flips one, and counts (search only) says how many works use each.
 let keywordTab = 'BL';
@@ -2176,6 +2185,7 @@ function keywordTable({ selected, toggle, counts, own }) {
     for (const el of table.querySelectorAll('.words')) {
       el.dataset.name = el.previousSibling.textContent;
       el.scrollLeft = scrolled.get(el.dataset.name) ?? 0;
+      fadeMore(el);
     }
   };
   draw();
