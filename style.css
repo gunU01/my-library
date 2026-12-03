@@ -336,16 +336,62 @@ button.block small.readmark { color: var(--sub); }
 .relrow { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .relrow strong { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
 .sheet .relrow input[type="text"] { flex: 1; min-width: 0; padding: 8px 10px; background: #232323; border-radius: 8px; border: 0; }
-svg.relmap { display: block; width: 100%; height: auto; }
-.relmap .mapbox { fill: #141414; stroke: #2a2a2a; }
-.relmap .maptitle { fill: var(--sub); font-size: 11px; }
-.relmap .mapedge { stroke: #4a5a50; stroke-width: 1.5; }
-.relmap .maplabel { fill: var(--accent); font-size: 10px; text-anchor: middle; paint-order: stroke; stroke: #141414; stroke-width: 3px; }
-.relmap .mapnode circle { fill: #10241a; stroke: var(--accent); stroke-width: 1.5; }
-.relmap .mapname { fill: var(--fg); font-size: 11px; font-weight: 700; text-anchor: middle; }
-.relmap .mapfull { fill: #bbb; font-size: 10px; text-anchor: middle; }
-.relmap .mapfull { paint-order: stroke; stroke: #141414; stroke-width: 3px; }
 
 .notetools { display: flex; justify-content: flex-end; gap: 2px; margin: -8px 0 8px; }
 .notetools button { min-height: 36px; padding: 4px 10px; font-size: 13px; color: var(--sub); }
 .notetools button.remove { color: #e06a5f; }
+
+/* ---------- relationship map ---------- */
+.maptools { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 8px; }
+.maptools > div { display: flex; gap: 2px; }
+.maptools button.mini { min-width: 40px; color: var(--accent); }
+.mapwrap { overflow: auto; margin: 0 -16px; border-block: 1px solid var(--line); max-height: 70vh; -webkit-overflow-scrolling: touch; }
+svg.relmap { display: block; width: 100%; height: auto; transition: width .28s cubic-bezier(.2,.7,.2,1); }
+.relmap .mapbox { fill: #121212; stroke: #262626; }
+.relmap .maptitle { fill: var(--sub); font-size: 15px; font-weight: 700; }
+.relmap .mapedge { stroke: #55665c; stroke-width: 2; stroke-linecap: round; transition: stroke .2s, stroke-width .2s, opacity .2s; }
+.relmap .maplabel { fill: var(--accent); font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #121212; stroke-width: 4px; transition: opacity .2s; }
+.relmap .mapedgebox.quiet .mapedge { opacity: .35; }
+.relmap .mapedgebox.quiet .maplabel { opacity: 0; }
+.relmap .mapnode { cursor: pointer; transition: opacity .25s, transform .2s; outline: none; }
+.relmap .mapnode circle { fill: #10241a; stroke: var(--accent); stroke-width: 2; transition: fill .2s, stroke-width .2s; }
+.relmap .mapnode:hover { transform: scale(1.08); }
+.relmap .mapname { fill: var(--fg); font-size: 14px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+.relmap .mapfull { fill: #bbb; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #121212; stroke-width: 4px; pointer-events: none; }
+.relmap.picked .mapnode { opacity: .22; }
+.relmap.picked .mapnode.on { opacity: 1; }
+.relmap.picked .mapnode.self circle { fill: var(--accent); stroke-width: 3; }
+.relmap.picked .mapnode.self .mapname { fill: #000; }
+.relmap.picked .mapedgebox .mapedge { opacity: .08; }
+.relmap.picked .mapedgebox.on .mapedge { opacity: 1; stroke: var(--accent); stroke-width: 3; }
+.relmap.picked .mapedgebox.on .maplabel { opacity: 1; }
+.mapcard { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 14px; border-radius: 12px; background: #161616; animation: rise-in .25s ease; }
+.mapcard small { white-space: pre-line; line-height: 1.7; }
+.mapcard a.button { align-self: flex-end; color: var(--accent); }
+@keyframes rise-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* ---------- soft motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+  button, a.button, .genre, a.shelftitle, .shelftitle span, li a { transition: background-color .2s ease, color .2s ease, border-color .2s ease, opacity .2s ease, transform .14s ease; }
+  button:active:not(:disabled), a.button:active { transform: scale(.96); }
+  li.note, li.work { animation: rise-in .32s cubic-bezier(.2,.7,.2,1) both; }
+  li.note:nth-child(2), li.work:nth-child(2) { animation-delay: 0.070s; }
+  li.note:nth-child(3), li.work:nth-child(3) { animation-delay: 0.105s; }
+  li.note:nth-child(4), li.work:nth-child(4) { animation-delay: 0.140s; }
+  li.note:nth-child(5), li.work:nth-child(5) { animation-delay: 0.175s; }
+  li.note:nth-child(6), li.work:nth-child(6) { animation-delay: 0.210s; }
+  li.note:nth-child(7), li.work:nth-child(7) { animation-delay: 0.245s; }
+  li.note:nth-child(8), li.work:nth-child(8) { animation-delay: 0.280s; }
+  li.note:nth-child(9), li.work:nth-child(9) { animation-delay: 0.315s; }
+  li.note:nth-child(10), li.work:nth-child(10) { animation-delay: 0.350s; }
+  .question, .gauge { animation: rise-in .3s cubic-bezier(.2,.7,.2,1) both; }
+  .gauge .bar i { animation: grow .55s cubic-bezier(.2,.7,.2,1) both; }
+  dialog.ask::backdrop { animation: fade-in .22s ease both; }
+  .part { transition: background-color .2s ease; }
+  button.block:active { transform: scale(.985); }
+  .relmap .mapbox { animation: fade-in .4s ease both; }
+  .relmap .mapedge { animation: fade-in .6s ease both; }
+  .relmap .mapnode { animation: fade-in .5s ease both; }
+}
+@keyframes grow { from { width: 0; } }

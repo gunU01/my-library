@@ -760,38 +760,137 @@ async function mapScreen() {
     node.append(...kids);
     return node;
   };
-  const W = 360;
-  const spot = new Map();
-  const boxes = [];
-  let top = 8;
-  for (const g of ordered) {
+  const degree = new Map();
+  for (const e of edges.values()) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
+
+  // Each group is a box. Inside it the characters start on a grid, then the relations pull related ones
+  // together and everyone pushes everyone else away. No randomness, so the picture is the same every time.
+  const W = 480, PAD = 8, CELL_W = 112, CELL_H = 104;
+  const place = (g, top) => {
     const n = g.ids.length;
-    const R = n < 3 ? 0 : Math.max(52, Math.min(100, n * 18));
-    const height = 2 * R + 108;
-    const cx = W / 2, cy = top + 38 + R + 22;
-    const side = boxes.length % 2 ? 70 : -70; // a lone character leans to alternate sides so lines do not run through names
-    g.ids.forEach((id, i) => {
-      if (n < 3) return spot.set(id, [n === 1 ? cx + side : cx + (i ? 75 : -75), cy]);
-      const angle = -Math.PI / 2 + (2 * Math.PI * i) / n;
-      spot.set(id, [cx + R * Math.cos(angle), cy + R * Math.sin(angle)]);
-    });
-    boxes.push(el('g', {}, el('rect', { x: 6, y: top, width: W - 12, height: height - 8, rx: 14, class: 'mapbox' }),
-      el('text', { x: 18, y: top + 22, class: 'maptitle' }, g.title)));
-    top += height;
+    const cols = Math.max(1, Math.min(n, Math.floor((W - 2 * PAD - 40) / CELL_W)));
+    const rows = Math.ceil(n / cols);
+    const box = { x: PAD, y: top, w: W - 2 * PAD, h: 64 + rows * CELL_H };
+    const inside = new Set(g.ids);
+    const links = [...edges.values()].filter(e => inside.has(e.a) && inside.has(e.b));
+    const order = [...g.ids].sort((a, b) => degree.get(b) - degree.get(a) || a.localeCompare(b));
+    const pos = new Map(order.map((id, i) => {
+      const row = Math.floor(i / cols), col = i % cols;
+      const inRow = row === rows - 1 ? n - row * cols : cols;
+      const x = box.x + box.w / 2 + (col - (inRow - 1) / 2) * CELL_W;
+      return [id, [x, box.y + 64 + row * CELL_H + 8]];
+    }));
+    for (let step = 0; step < 260; step++) {
+      const cool = 1 - step / 260;
+      const push = new Map(order.map(id => [id, [0, 0]]));
+      for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
+        const [a, b] = [pos.get(order[i]), pos.get(order[k])];
+        let dx = a[0] - b[0], dy = a[1] - b[1];
+        const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2);
+        const f = 12000 / d2;
+        dx /= d; dy /= d;
+        push.get(order[i])[0] += dx * f; push.get(order[i])[1] += dy * f;
+        push.get(order[k])[0] -= dx * f; push.get(order[k])[1] -= dy * f;
+      }
+      for (const e of links) {
+        const [a, b] = [pos.get(e.a), pos.get(e.b)];
+        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1);
+        const f = (d - 96) * 0.04;
+        push.get(e.a)[0] += dx / d * f; push.get(e.a)[1] += dy / d * f;
+        push.get(e.b)[0] -= dx / d * f; push.get(e.b)[1] -= dy / d * f;
+      }
+      for (const id of order) {
+        const p = pos.get(id), f = push.get(id);
+        p[0] = Math.min(box.x + box.w - 42, Math.max(box.x + 42, p[0] + Math.max(-14, Math.min(14, f[0])) * cool));
+        p[1] = Math.min(box.y + box.h - 40, Math.max(box.y + 62, p[1] + Math.max(-14, Math.min(14, f[1])) * cool));
+      }
+      // Circles never touch: anything closer than this is pushed apart, whatever the pull of the lines.
+      for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
+        const [a, b] = [pos.get(order[i]), pos.get(order[k])];
+        const dx = a[0] - b[0], dy = a[1] - b[1], d = Math.max(Math.hypot(dx, dy), 0.01), gap = (68 - d) / 2;
+        if (gap <= 0) continue;
+        a[0] += dx / d * gap; a[1] += dy / d * gap;
+        b[0] -= dx / d * gap; b[1] -= dy / d * gap;
+      }
+    }
+    return { box, pos };
+  };
+
+  let top = PAD;
+  const boxes = [], spot = new Map();
+  for (const g of ordered) {
+    const { box, pos } = place(g, top);
+    for (const [id, p] of pos) spot.set(id, p);
+    boxes.push(el('g', {}, el('rect', { x: box.x, y: box.y, width: box.w, height: box.h - 8, rx: 18, class: 'mapbox' }),
+      el('text', { x: box.x + 18, y: box.y + 28, class: 'maptitle' }, `${g.title}  ${g.ids.length}`)));
+    top += box.h + 4;
   }
-  const lines = [...edges.values()].flatMap(e => {
+  const manyEdges = edges.size > 10;
+  const lineOf = new Map();
+  const lines = [...edges.values()].map(e => {
     const [x1, y1] = spot.get(e.a), [x2, y2] = spot.get(e.b);
-    return [el('line', { x1, y1, x2, y2, class: 'mapedge' }),
-      e.labels.length ? el('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2, class: 'maplabel' }, e.labels.join(' / ')) : null].filter(Boolean);
+    const g = el('g', { class: manyEdges ? 'mapedgebox quiet' : 'mapedgebox' },
+      el('line', { x1, y1, x2, y2, class: 'mapedge' }),
+      e.labels.length ? el('text', { x: (x1 + x2) / 2, y: (y1 + y2) / 2 - 3, class: 'maplabel' }, e.labels.join(' / ')) : null);
+    lineOf.set(e, g);
+    return g;
   });
+  const nodeOf = new Map();
   const nodes = [...spot].map(([id, [x, y]]) => {
     const name = byId.get(id).title || '?';
-    return el('a', { href: '#/note/' + id, class: 'mapnode' }, el('circle', { cx: x, cy: y, r: 24 }),
-      el('text', { x, y: y + 4, class: 'mapname' }, [...name].slice(0, 3).join('')),
-      el('text', { x, y: y + 40, class: 'mapfull' }, [...name].slice(0, 8).join('')));
+    const r = 21 + Math.min(degree.get(id) ?? 0, 6) * 1.6; // the more relations, the bigger
+    const g = el('g', { class: 'mapnode', tabindex: 0, role: 'button', 'aria-label': name, style: `transform-origin:${x}px ${y}px` },
+      el('circle', { cx: x, cy: y, r }),
+      el('text', { x, y: y + 4.5, class: 'mapname' }, [...name].slice(0, 3).join('')),
+      [...name].length > 3 ? el('text', { x, y: y + r + 15, class: 'mapfull' }, [...name].slice(0, 9).join('')) : null);
+    nodeOf.set(id, g);
+    return g;
   });
-  const svg = el('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'img', 'aria-label': '캐릭터 관계도' }, ...boxes, ...lines, ...nodes);
-  return [back, svg];
+  const svg = el('svg', { viewBox: `0 0 ${W} ${top}`, class: 'relmap', role: 'group', 'aria-label': '캐릭터 관계도' }, ...boxes, ...lines, ...nodes);
+
+  // Zoom with the buttons and scroll to move. Tapping a character lights it and its relations and dims the rest.
+  const wrap = h('div', { className: 'mapwrap' }, svg);
+  let zoom = 1;
+  const applyZoom = () => { svg.style.width = zoom * 100 + '%'; };
+  applyZoom();
+  const zoomBy = factor => {
+    const before = [wrap.scrollLeft + wrap.clientWidth / 2, wrap.scrollTop + wrap.clientHeight / 2].map(v => v / svg.clientWidth);
+    zoom = Math.min(3.2, Math.max(0.8, zoom * factor));
+    applyZoom();
+    requestAnimationFrame(() => {
+      wrap.scrollLeft = before[0] * svg.clientWidth - wrap.clientWidth / 2;
+      wrap.scrollTop = before[1] * svg.clientWidth * (top / W) - wrap.clientHeight / 2;
+    });
+  };
+  const card = h('div', { className: 'mapcard', hidden: true });
+  let selected = null;
+  const select = id => {
+    selected = selected === id ? null : id;
+    svg.classList.toggle('picked', selected !== null);
+    const near = new Set([selected]);
+    for (const [e, g] of lineOf) {
+      const on = selected !== null && (e.a === selected || e.b === selected);
+      g.classList.toggle('on', on);
+      if (on) { near.add(e.a); near.add(e.b); }
+    }
+    for (const [nid, g] of nodeOf) { g.classList.toggle('on', near.has(nid)); g.classList.toggle('self', nid === selected); }
+    card.hidden = selected === null;
+    if (selected === null) return;
+    const me = byId.get(selected);
+    const rels = [...edges.values()].filter(e => e.a === selected || e.b === selected)
+      .map(e => `${byId.get(e.a === selected ? e.b : e.a).title || '제목 없음'}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
+    card.replaceChildren(h('strong', { textContent: me.title || '제목 없음' }), h('small', { textContent: rels.join('\n') }),
+      link('노트 열기 ›', '#/note/' + selected, 'button plain'));
+  };
+  for (const [id, g] of nodeOf) {
+    g.addEventListener('click', () => select(id));
+    g.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(id); } });
+  }
+  svg.addEventListener('click', event => { if (event.target === svg || event.target.classList?.contains('mapbox')) { if (selected) select(selected); } });
+  const tools = h('div', { className: 'maptools' },
+    h('small', { textContent: `캐릭터 ${inMap.size}명 · 관계 ${edges.size}개` }),
+    h('div', {}, button('−', () => zoomBy(1 / 1.3), 'plain mini'), button('+', () => zoomBy(1.3), 'plain mini'), button('맞춤', () => { zoom = 1; applyZoom(); }, 'plain mini')));
+  return [back, tools, wrap, card];
 }
 
 async function noteForm(id) {
