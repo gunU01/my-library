@@ -319,7 +319,7 @@ async function importCollected(url, workId, title, confirm = null) {
   }
   return locked(async () => {
     // A new work is named by the reader, or else by the title on the work's page.
-    const name = title || info?.title || '';
+    const name = plainTitle(title || info?.title || '');
     if (!workId && !name) throw new Error('새 작품 이름을 입력하세요. 작품 페이지에서 제목을 가져오지 못했습니다.');
     const work = workId ? await getWork(workId)
       : { id: newId(), title: name, platform: '', intro: '', keywords: '', cover: '', genre: '', author: '', episodes: [] };
