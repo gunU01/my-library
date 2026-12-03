@@ -985,10 +985,36 @@ async function mapScreen() {
     g.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(id); } });
   }
   svg.addEventListener('click', event => { if (event.target === svg || event.target.classList?.contains('mapbox')) { if (selected) select(selected); } });
+  // Keyword filter: with many characters, show only those that have every picked keyword and dim the rest.
+  const wordsOf = id => byId.get(id).keywords ?? [];
+  const tally = new Map();
+  for (const id of inMap) for (const w of wordsOf(id)) tally.set(w, (tally.get(w) ?? 0) + 1);
+  const picked = new Set();
+  const summary = h('small', {});
+  const showSummary = () => {
+    const hits = picked.size ? [...inMap].filter(id => [...picked].every(w => wordsOf(id).includes(w))).length : inMap.size;
+    summary.textContent = picked.size ? `조건에 맞는 캐릭터 ${hits}명 / ${inMap.size}명` : `캐릭터 ${inMap.size}명 · 관계 ${edges.size}개`;
+  };
+  const chips = [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'ko')).slice(0, 30).map(([word, count]) => {
+    const chip = button(`${word} ${count}`, () => {
+      picked.has(word) ? picked.delete(word) : picked.add(word);
+      const ok = id => [...picked].every(w => wordsOf(id).includes(w));
+      svg.classList.toggle('filtered', picked.size > 0);
+      for (const [id, g] of nodeOf) g.classList.toggle('match', ok(id));
+      for (const [e, g] of lineOf) g.classList.toggle('match', ok(e.a) && ok(e.b));
+      for (const c of chips) c.setAttribute('aria-pressed', picked.has(c.dataset.word));
+      showSummary();
+    }, 'word');
+    chip.dataset.word = word;
+    chip.setAttribute('aria-pressed', 'false');
+    return chip;
+  });
+  showSummary();
+  const keyRow = chips.length ? h('div', { className: 'mapkeys', ariaLabel: '키워드로 걸러 보기' }, ...chips) : null;
   const tools = h('div', { className: 'maptools' },
-    h('small', { textContent: `캐릭터 ${inMap.size}명 · 관계 ${edges.size}개` }),
+    summary,
     h('div', {}, button('−', () => zoomBy(1 / 1.3), 'plain mini'), button('+', () => zoomBy(1.3), 'plain mini'), button('맞춤', () => { zoom = 1; applyZoom(); }, 'plain mini')));
-  return [back, tools, legend, wrap, card];
+  return [back, tools, legend, keyRow, wrap, card];
 }
 
 async function noteForm(id) {
