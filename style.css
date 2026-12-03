@@ -345,3 +345,7 @@ svg.relmap { display: block; width: 100%; height: auto; }
 .relmap .mapname { fill: var(--fg); font-size: 11px; font-weight: 700; text-anchor: middle; }
 .relmap .mapfull { fill: #bbb; font-size: 10px; text-anchor: middle; }
 .relmap .mapfull { paint-order: stroke; stroke: #141414; stroke-width: 3px; }
+
+.notetools { display: flex; justify-content: flex-end; gap: 2px; margin: -8px 0 8px; }
+.notetools button { min-height: 36px; padding: 4px 10px; font-size: 13px; color: var(--sub); }
+.notetools button.remove { color: #e06a5f; }
