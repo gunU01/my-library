@@ -440,18 +440,18 @@ li.note small.tagline { color: var(--accent); }
 .relmap .mapworld { fill: #0d1912; fill-opacity: .55; stroke: #5b6d62; stroke-width: 1.4; stroke-dasharray: 3 7; stroke-linecap: round; }
 .relmap .maptitle { text-anchor: middle; }
 
-.faction { margin-top: 12px; padding: 12px; border-radius: 12px; background: #161616; }
+.faction { margin-top: 12px; padding: 10px 12px 8px 14px; border-radius: 12px; background: #161616; }
 .factionhead { display: flex; align-items: center; gap: 6px; }
 .factionhead .dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
-.sheet .factionhead input[type="text"] { flex: 1; min-width: 0; padding: 8px 10px; font-weight: 700; background: #232323; border-radius: 8px; border: 0; }
-.sheet .faction textarea.field { margin-top: 8px; min-height: 4.5em; padding: 10px; background: #232323; border-radius: 8px; border: 0; }
+.sheet .factionhead input[type="text"] { flex: 1; min-width: 0; padding: 6px 0; font-weight: 700; font-size: 16px; background: transparent; border: 0; }
+.sheet .faction textarea.field { margin: 0; min-height: 4.5em; padding: 2px 0 4px 18px; background: transparent; border: 0; border-radius: 0; font-size: 14px; line-height: 1.55; color: #d0d0d0; }
 .faction .linkpick { margin-top: 10px; }
 .factionmap svg { display: block; width: 100%; height: auto; margin-top: 12px; border-radius: 12px; background: #101010; }
 .factionname { fill: #fff; font-size: 13px; }
 .factionrel { font-size: 11px; paint-order: stroke; stroke: #101010; stroke-width: 4px; }
 
 .sheet input[type="text"].factionadd { padding: 10px 12px; background: #232323; border-radius: 8px; border: 0; }
-button.desctoggle { display: flex; width: 100%; justify-content: flex-start; gap: 8px; min-height: 36px; margin-top: 4px; padding: 6px 2px; border: 0; background: transparent; color: var(--sub); font-size: 13px; text-align: left; }
+button.desctoggle { display: flex; width: 100%; justify-content: flex-start; gap: 8px; min-height: 32px; margin-top: 0; padding: 4px 0 4px 18px; border: 0; background: transparent; color: var(--sub); font-size: 13px; text-align: left; }
 .desctoggle i { font-style: normal; display: inline-block; font-size: 11px; width: 12px; }
 .desctoggle[aria-expanded="true"] i { transform: rotate(90deg); }
 .descpreview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .7; }
