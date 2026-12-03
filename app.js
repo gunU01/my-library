@@ -25,6 +25,7 @@ async function run(mode, action, name = 'works') {
   });
 }
 const allWorks = () => run('readonly', s => s.getAll());
+const workIds = () => run('readonly', s => s.getAllKeys()); // without reading any episode text
 const getWork = id => run('readonly', s => s.get(id));
 const saveWork = work => run('readwrite', s => s.put(work)).then(libraryChanged);
 const removeWork = id => run('readwrite', s => s.delete(id)).then(libraryChanged);
@@ -2510,8 +2511,8 @@ const localNotes = {
 
 // Where each work was last read lives in this device's own storage; sync carries it between devices.
 const localProgress = {
-  read: async () => Object.fromEntries((await allWorks())
-    .map(w => [w.id, { last: load('last:' + w.id, null), at: load('readAt:' + w.id, 0) }])
+  read: async () => Object.fromEntries((await workIds())
+    .map(id => [id, { last: load('last:' + id, null), at: load('readAt:' + id, 0) }])
     .filter(([, p]) => p.last && p.at)),
   apply: async map => {
     for (const [id, p] of Object.entries(map)) { store('last:' + id, p.last); store('readAt:' + id, p.at); }
@@ -2547,6 +2548,7 @@ async function syncText() {
   return [problem, waiting ? '아직 올리지 않은 변경이 있어요.' : '', when].filter(Boolean).join(' ');
 }
 async function showSyncText() {
+  if (!document.querySelector('.sync-status')) return; // working it out reads the whole library
   const text = await syncText();
   for (const el of document.querySelectorAll('.sync-status')) el.textContent = text;
 }
