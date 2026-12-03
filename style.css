@@ -251,7 +251,6 @@ dialog.ask button.listrow.current { color: var(--accent); font-weight: 700; }
 li.episode a { display: flex; align-items: center; gap: 14px; padding: 0 16px; min-height: 64px; }
 li.episode.current a { background: var(--surface); }
 li.episode strong { font-size: 14px; font-weight: 500; }
-li.episode b { flex: none; color: var(--accent); font-size: 12px; }
 
 /* reader bottom bar: how far along, then the few things you can do */
 .bottombar.reader { padding: 6px 16px calc(6px + env(safe-area-inset-bottom)); background: #1a1a1a; }
