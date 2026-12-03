@@ -198,6 +198,13 @@ function titlesMatch(libraryTitle, pageTitle) {
   return !b || !a || a.includes(b) || b.includes(a);
 }
 
+// A title that starts with "[genre/sub-genre]" is saved without it: "[화산귀환] 호가명이 되었다" is "호가명이 되었다".
+// A title that is nothing but the bracket is kept as it is.
+function plainTitle(title) {
+  const plain = (title ?? '').replace(/^\s*\[[^\]]*\]\s*/, '').trim();
+  return plain || (title ?? '').trim();
+}
+
 // Episodes put in the order of the first number in their titles ("30 화"). Episodes without a
 // number keep their places, and equal numbers keep their order. Returns the same objects.
 function sortedByNumber(episodes) {
@@ -247,4 +254,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, sortedByNumber, importRecord, undoneImport, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, plainTitle, sortedByNumber, importRecord, undoneImport, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
