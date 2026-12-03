@@ -234,30 +234,6 @@ function sortedByNumber(episodes) {
   return result;
 }
 
-// What an import changed, kept so it can be taken back: the episode ids before it and the ones it added.
-// A second import of the same work soon after joins the first, so one undo takes back an automatic import.
-const IMPORT_JOIN_MS = 60 * 60 * 1000;
-function importRecord(previous, work, before, added, at, created = false) {
-  const join = previous && previous.workId === work.id && at - previous.at < IMPORT_JOIN_MS;
-  return {
-    workId: work.id, title: work.title, at,
-    created: join ? previous.created : created,
-    before: join ? previous.before : before,
-    added: join ? [...new Set([...previous.added, ...added])] : added
-  };
-}
-
-// The episodes without what the import added, in the order they had before it.
-function undoneImport(episodes, record) {
-  const gone = new Set(record.added);
-  const rank = new Map(record.before.map((id, i) => [id, i]));
-  const kept = episodes.filter(e => !gone.has(e.id));
-  const slots = kept.flatMap((e, i) => rank.has(e.id) ? [i] : []);
-  const inOrder = slots.map(i => kept[i]).sort((a, b) => rank.get(a.id) - rank.get(b.id));
-  slots.forEach((slot, n) => { kept[slot] = inOrder[n]; });
-  return kept;
-}
-
 // Page layout of the reader. The text flows in CSS columns; on a wide screen two columns make one
 // spread, like an open book. Page numbers count single columns, the reader moves one spread at a time.
 const SPREAD_MIN_WIDTH = 900;
@@ -272,4 +248,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, plainTitle, sortedByNumber, importRecord, undoneImport, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
