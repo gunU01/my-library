@@ -1411,6 +1411,22 @@ const localLibrary = {
   }),
 };
 
+const keyedNotes = notes => Object.fromEntries(notes.map(n => [n.id, n]));
+const localNotes = {
+  read: async () => keyedNotes(await allNotes()),
+  apply: change => locked(async () => {
+    const current = keyedNotes(await allNotes());
+    const next = change(current);
+    await run('readwrite', s => {
+      for (const id of new Set([...Object.keys(current), ...Object.keys(next)])) {
+        if (Sync.same(current[id], next[id])) continue;
+        if (next[id]) s.put(next[id]); else s.delete(id);
+      }
+      return s.count();
+    }, 'notes');
+  }),
+};
+
 // Where each work was last read lives in this device's own storage; sync carries it between devices.
 const localProgress = {
   read: async () => Object.fromEntries((await allWorks())
@@ -1444,7 +1460,8 @@ async function syncText() {
   const when = status.at ? `마지막 동기화: ${new Date(status.at).toLocaleString('ko')}` : '아직 동기화하지 못했어요.';
   if (syncing) return '동기화하는 중이에요.';
   const state = await syncState('readonly', s => s.get('last'));
-  const waiting = !Sync.same(keyed(await allWorks()), state?.works ?? {});
+  const waiting = !Sync.same(keyed(await allWorks()), state?.works ?? {})
+    || (state?.notes !== undefined || (await allNotes()).length) && !Sync.same(keyedNotes(await allNotes()), state?.notes ?? {});
   const problem = status.error ? SYNC_PROBLEMS[status.error] ?? '동기화하지 못했어요. 잠시 뒤 다시 시도합니다.' : '';
   return [problem, waiting ? '아직 올리지 않은 변경이 있어요.' : '', when].filter(Boolean).join(' ');
 }
@@ -1479,6 +1496,7 @@ function syncNow() {
           repo: SYNC_REPO,
           local: localLibrary,
           progress: localProgress,
+          notes: localNotes,
           state: {
             load: () => syncState('readonly', s => s.get('last')),
             save: value => syncState('readwrite', s => s.put(value, 'last')),
@@ -1487,7 +1505,7 @@ function syncNow() {
         store('syncStatus', { at: Date.now() });
         // Do not redraw under someone who is reading, typing or answering a question.
         const screen = location.hash.split('/')[1] ?? '';
-        if (result.downloaded && ['', 'work'].includes(screen) && !document.querySelector('dialog')) await render();
+        if (result.downloaded && ['', 'work', 'notes'].includes(screen) && !document.querySelector('dialog')) await render();
       } while (syncAgain);
     } catch (error) {
       store('syncStatus', { ...load('syncStatus', {}), error: error.code ?? 'device' });
