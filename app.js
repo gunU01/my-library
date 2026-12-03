@@ -658,7 +658,7 @@ function noteRow(note) {
   remove.append(icon('trash'));
   remove.ariaLabel = '노트 삭제';
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
-    h('strong', { textContent: note.title || '제목 없음' }),
+    h('strong', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
     h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') })), remove);
 }
 
@@ -697,7 +697,7 @@ async function notesScreen() {
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => noteText(n, names).includes(w)))
-      .sort((a, b) => b.updated - a.updated);
+      .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
     list.replaceChildren(notes.length
       ? h('section', {}, h('h2', {}, words.length ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
       : words.length
@@ -806,6 +806,7 @@ async function noteForm(id) {
   // Character extras: which worlds the character belongs to, and who they are related to (with a word for it).
   const worldChoices = all.filter(n => n.kind === '세계관' && n.id !== noteId);
   const otherCharacters = all.filter(n => n.kind === '캐릭터' && n.id !== noteId);
+  let pinned = Boolean(note?.pinned);
   const worldIds = new Set(note?.worlds);
   const relations = structuredClone(note?.relations ?? []);
   const characterBox = h('div', {});
@@ -1028,17 +1029,17 @@ async function noteForm(id) {
     if (!await ask(`"${note.title || '제목 없음'}" 노트를 지울까요?${syncNote()}`, { ok: '지우기', danger: true })) return;
     await locked(() => removeNote(note.id));
     location.replace('#/notes');
-  }, 'plain') : null;
+  }, 'plain remove') : null;
   const form = h('form', {},
     h('div', { className: 'genrepick' }, ...kindButtons),
     h('div', { className: 'sheet' }, box),
-    h('div', { className: 'bottombar' }, h('div', {}, remove, h('button', { className: 'primary grow', textContent: '저장' }))));
+    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' }))));
   // Saves the note as it stands. Also used before jumping to a manuscript, so nothing typed is lost.
   const persist = async () => {
     const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
     if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length) { toast('제목이나 내용을 적어주세요.'); return false; }
     const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
-    if (note?.pinned) saved.pinned = true;
+    if (pinned) saved.pinned = true;
     if (worldIds.size) saved.worlds = [...worldIds];
     const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
     if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim() }));
@@ -1052,7 +1053,48 @@ async function noteForm(id) {
     event.preventDefault();
     if (await persist()) location.replace('#/notes');
   };
-  return [header(note ? '노트 수정' : '새 노트', '#/notes'), form];
+
+  // The note as plain text, for pasting elsewhere. It reflects what is on the screen, saved or not.
+  const asText = () => {
+    const nameOf = id => all.find(n => n.id === id)?.title || '제목 없음';
+    const lines = [`${title.value.trim() || '제목 없음'} (${kind})`, ''];
+    for (const [key, label] of NOTE_FORMS[kind].fields) if (values[key]?.trim()) lines.push(`[${label}]`, values[key].trim(), '');
+    if (kind === '캐릭터') {
+      if (worldIds.size) lines.push('[소속 세계관]', [...worldIds].map(nameOf).join(', '), '');
+      const rels = relations.filter(r => otherCharacters.some(n => n.id === r.to));
+      if (rels.length) lines.push('[관계]', ...rels.map(r => `${nameOf(r.to)}${r.label ? ' - ' + r.label : ''}`), '');
+    }
+    for (const part of parts) {
+      lines.push(`■ ${part.title || '파트'}`, ...(part.desc ? [part.desc] : []));
+      for (const block of part.blocks) {
+        const who = block.links.filter(known).map(nameOf);
+        lines.push(`- ${block.title || '블록'}${who.length ? ` (${who.join(', ')})` : ''}`, ...(block.body.trim() ? [block.body.trim()] : []));
+      }
+      lines.push('');
+    }
+    if (body.value.trim() && kind !== '플롯') lines.push(kind === '기타' ? '' : '[메모]', body.value.trim());
+    return lines.join('\n').trim();
+  };
+  const copy = button('복사', async () => {
+    try { await navigator.clipboard.writeText(asText()); toast('텍스트로 복사했습니다.'); } catch { toast('복사하지 못했습니다.'); }
+  }, 'plain');
+  const duplicate = button('복제', async () => {
+    if (!await persist()) return;
+    const original = await getNote(noteId);
+    const copyOf = { ...structuredClone(original), id: newId(), title: (original.title || '제목 없음') + ' (복사본)', updated: Date.now() };
+    delete copyOf.pinned;
+    await locked(() => saveNote(copyOf));
+    toast('복제했습니다.');
+    location.replace('#/note/' + copyOf.id);
+  }, 'plain');
+  const pin = button(pinned ? '★ 고정됨' : '☆ 고정', async () => {
+    pinned = !pinned;
+    pin.textContent = pinned ? '★ 고정됨' : '☆ 고정';
+    // Only the pin is saved here; text still being typed waits for 저장.
+    await locked(async () => { const stored = await getNote(noteId); if (stored) await saveNote({ ...stored, pinned: pinned || undefined }); });
+  }, 'plain');
+  const tools = note ? h('div', { className: 'notetools' }, pin, copy, duplicate, remove) : null;
+  return [header(note ? '노트 수정' : '새 노트', '#/notes'), tools, form];
 }
 
 // Covers are shrunk before saving so the library stays light.
