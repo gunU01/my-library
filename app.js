@@ -798,7 +798,7 @@ async function mapScreen() {
     const pos = new Map(order.map((id, i) => {
       const row = Math.floor(i / cols), col = i % cols;
       const inRow = row === rows - 1 ? n - row * cols : cols;
-      return [id, [mid[0] + (col - (inRow - 1) / 2) * CELL_W, box.y + TAB + 40 + row * CELL_H - 18]];
+      return [id, [mid[0] + (col - (inRow - 1) / 2) * CELL_W, box.y + TAB + 40 + row * CELL_H - 18 + (col % 2 ? 34 : 0)]]; // zigzag: three in a row would hide a line behind the middle one
     }));
     for (let step = 0; step < 280; step++) {
       const cool = 1 - step / 280;
