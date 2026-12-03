@@ -95,6 +95,15 @@ addEventListener('click', event => {
   };
 });
 
+// A tapped chip gives a little pop. Most are rebuilt by the tap, so it is found again by its words.
+addEventListener('click', event => {
+  const hit = event.target.closest?.('button.word, button.choicebox');
+  if (!hit || still()) return;
+  const alike = () => [...document.querySelectorAll('button.' + hit.classList[0])].filter(b => b.textContent === hit.textContent);
+  const at = alike().indexOf(hit);
+  requestAnimationFrame(() => alike()[at]?.animate({ scale: [.88, 1.07, 1] }, { duration: 260, easing: EASE }));
+}, true);
+
 // Small line icons drawn for this app.
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
