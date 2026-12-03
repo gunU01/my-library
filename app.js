@@ -631,6 +631,14 @@ const NOTE_FORMS = {
   기타: { title: ['제목', '제목'], fields: [] },
 };
 
+// Starting points for a new plot: part names with a hint of what belongs in each.
+const PLOT_TEMPLATES = {
+  '기승전결': [['기', '인물과 세계를 보여 주고 이야기를 시작한다.'], ['승', '사건이 이어지며 갈등이 커진다.'], ['전', '반전이나 가장 큰 위기가 온다.'], ['결', '갈등이 풀리고 결말을 맺는다.']],
+  '3막 구조': [['1막 · 설정', '주인공과 평소의 세계, 사건의 발단.'], ['2막 · 대립', '목표를 향한 시도와 점점 커지는 장애물.'], ['3막 · 해결', '최후의 대결과 그 뒤의 변화.']],
+  '영웅의 여정': [['평범한 세계', ''], ['모험으로의 부름', ''], ['부름의 거부', ''], ['스승과의 만남', ''], ['첫 관문 통과', ''], ['시험·동료·적', ''],
+    ['가장 깊은 곳으로', ''], ['시련', ''], ['보상', ''], ['돌아가는 길', ''], ['부활', ''], ['영약을 가지고 귀환', '']],
+};
+
 function notePreview(note) {
   if (note.parts?.length) {
     const blocks = note.parts.reduce((sum, part) => sum + part.blocks.length, 0);
@@ -656,6 +664,7 @@ function noteRow(note) {
 }
 
 let noteQuery = '';
+let noteSearchOpen = false;
 
 // Everything a note says, so that one search box finds it by title, text, plot block or linked name.
 function noteText(note, names) {
@@ -676,6 +685,15 @@ async function notesScreen() {
   const create = link('', '#/note/new', 'button plain iconbutton');
   create.append(icon('plus'));
   create.ariaLabel = '새 노트';
+  const find = button('', async () => {
+    noteSearchOpen = !noteSearchOpen;
+    if (!noteSearchOpen) noteQuery = '';
+    await render();
+    document.querySelector('.notesearch')?.focus();
+  }, 'plain iconbutton');
+  find.append(icon('search'));
+  find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
+  find.setAttribute('aria-pressed', noteSearchOpen);
   const list = h('div', {});
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -694,8 +712,8 @@ async function notesScreen() {
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
     oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
-    shelfHeader('B', create),
-    all.length ? search : null,
+    shelfHeader('B', ...(all.length ? [find] : []), create),
+    all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
     list,
   ];
@@ -764,14 +782,19 @@ async function noteForm(id) {
     dialog.showModal();
   };
 
+  const collapsed = new Set();
   const drawPlot = () => {
     const card = (part, block) => h('button', { type: 'button', className: 'block', onclick: () => openBlock(part, block) },
       h('strong', { textContent: block.title || '제목 없는 블록' }),
       h('span', { textContent: block.body.trim().split('\n')[0] }),
       block.links.map(known).filter(Boolean).length
         ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => n.title || '제목 없음').join(' · ') }) : null);
-    plotBox.replaceChildren(...parts.map((part, at) => h('section', { className: 'part' },
+    const blocks = parts.reduce((sum, part) => sum + part.blocks.length, 0);
+    const letters = parts.reduce((sum, part) => sum + part.blocks.reduce((n, block) => n + block.body.length, 0), 0);
+    const allFolded = parts.length > 0 && parts.every(part => collapsed.has(part.id));
+    const part = (part, at) => h('section', { className: 'part' },
       h('div', { className: 'parthead' },
+        button(collapsed.has(part.id) ? '▸' : '▾', () => { collapsed.has(part.id) ? collapsed.delete(part.id) : collapsed.add(part.id); drawPlot(); }, 'plain mini'),
         h('input', { type: 'text', className: 'parttitle', value: part.title, placeholder: '파트 이름', oninput: event => { part.title = event.target.value; } }),
         h('em', { textContent: String(part.blocks.length) }),
         button('▲', () => { swap(parts, at, -1); drawPlot(); }, 'plain mini'),
@@ -781,10 +804,22 @@ async function noteForm(id) {
           parts.splice(at, 1);
           drawPlot();
         }, 'plain mini')),
-      h('input', { type: 'text', className: 'partdesc', value: part.desc, placeholder: '파트 설명', oninput: event => { part.desc = event.target.value; } }),
-      ...part.blocks.map(block => card(part, block)),
-      button('+ 블록', () => { const block = { id: newId(), title: '', body: '', links: [] }; part.blocks.push(block); drawPlot(); openBlock(part, block); }, 'plain addfield'))),
-      button('+ 새 파트', () => { parts.push({ id: newId(), title: '', desc: '', blocks: [] }); drawPlot(); plotBox.querySelectorAll('.parttitle')[parts.length - 1].focus(); }, 'plain addfield'));
+      ...(collapsed.has(part.id) ? [] : [
+        h('input', { type: 'text', className: 'partdesc', value: part.desc, placeholder: '파트 설명', oninput: event => { part.desc = event.target.value; } }),
+        ...part.blocks.map(block => card(part, block)),
+        button('+ 블록', () => { const block = { id: newId(), title: '', body: '', links: [] }; part.blocks.push(block); drawPlot(); openBlock(part, block); }, 'plain addfield')]));
+    plotBox.replaceChildren(...[
+      parts.length ? h('div', { className: 'plotstats' },
+        h('small', { textContent: `파트 ${parts.length} · 블록 ${blocks} · ${letters.toLocaleString('ko')}자` }),
+        parts.length > 1 ? button(allFolded ? '모두 펼치기' : '모두 접기', () => { parts.forEach(p => allFolded ? collapsed.delete(p.id) : collapsed.add(p.id)); drawPlot(); }, 'plain mini') : null) : null,
+      ...(parts.length ? [] : [
+        h('p', { className: 'hint', textContent: '템플릿으로 시작하거나, 아래에서 파트를 직접 추가하세요.' }),
+        h('div', { className: 'linkpick' }, ...Object.entries(PLOT_TEMPLATES).map(([name, list]) => button(name, () => {
+          parts.push(...list.map(([title, desc]) => ({ id: newId(), title, desc, blocks: [] })));
+          drawPlot();
+        }, 'choicebox')))]),
+      ...parts.map(part),
+      button('+ 새 파트', () => { parts.push({ id: newId(), title: '', desc: '', blocks: [] }); drawPlot(); plotBox.querySelectorAll('.parttitle')[parts.length - 1].focus(); }, 'plain addfield')].filter(Boolean));
   };
   drawPlot();
   const title = h('input', { type: 'text', id: 'note-title', className: 'subtitle' });
@@ -1461,6 +1496,7 @@ async function render() {
   if (!unlocked) return;
   const seq = ++renderSeq;
   const [, screen = '', workId, episodeId] = location.hash.split('/');
+  if (!['notes', 'note'].includes(screen)) { noteSearchOpen = false; noteQuery = ''; }
   const work = workId ? await getWork(workId) : null;
   const episode = work?.episodes.find(e => e.id === episodeId);
 
