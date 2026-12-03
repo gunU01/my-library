@@ -324,3 +324,7 @@ input.notesearch { width: 100%; font: inherit; font-size: 16px; min-height: 44px
 .sheet .question textarea.field, .sheet .question input[type="text"].field { background: #0a1a12; border-radius: 8px; padding: 10px; border: 0; min-height: 4em; }
 .sheet .question input[type="text"].field { min-height: 0; }
 .question .row { margin: 10px 0 0; }
+
+.plotstats { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+.plotstats button.mini { color: var(--accent); }
+button.iconbutton[aria-pressed="true"] { color: var(--accent); }
