@@ -5,17 +5,21 @@ const backupInput = document.getElementById('backup-input');
 // ---------- storage ----------
 
 const dbReady = new Promise((resolve, reject) => {
-  const req = indexedDB.open('my-library', 1);
-  req.onupgradeneeded = () => req.result.createObjectStore('works', { keyPath: 'id' });
+  const req = indexedDB.open('my-library', 2);
+  req.onupgradeneeded = () => {
+    for (const name of ['works', 'notes']) {
+      if (!req.result.objectStoreNames.contains(name)) req.result.createObjectStore(name, { keyPath: 'id' });
+    }
+  };
   req.onsuccess = () => resolve(req.result);
   req.onerror = () => reject(req.error);
 });
 
-async function run(mode, action) {
+async function run(mode, action, name = 'works') {
   const db = await dbReady;
   return new Promise((resolve, reject) => {
-    const tx = db.transaction('works', mode);
-    const req = action(tx.objectStore('works'));
+    const tx = db.transaction(name, mode);
+    const req = action(tx.objectStore(name));
     tx.oncomplete = () => resolve(req.result);
     tx.onabort = () => reject(tx.error);
   });
@@ -24,6 +28,12 @@ const allWorks = () => run('readonly', s => s.getAll());
 const getWork = id => run('readonly', s => s.get(id));
 const saveWork = work => run('readwrite', s => s.put(work)).then(libraryChanged);
 const removeWork = id => run('readwrite', s => s.delete(id)).then(libraryChanged);
+
+// The B shelf: loose notes (plot, world, characters). They never mix with the finished works.
+const allNotes = () => run('readonly', s => s.getAll(), 'notes');
+const getNote = id => run('readonly', s => s.get(id), 'notes');
+const saveNote = note => run('readwrite', s => s.put(note), 'notes').then(libraryChanged);
+const removeNote = id => run('readwrite', s => s.delete(id), 'notes').then(libraryChanged);
 
 // Sync writes in the background, so reading a work and saving it back must not be interrupted.
 // Never wait for the user while holding this.
@@ -573,6 +583,7 @@ async function libraryScreen() {
 
   return [
     header('보관함', null, find, menu),
+    shelfTabs('A'),
     all.length ? genreTabs : null,
     shared.length ? h('div', { className: 'row' }, link(`공유받은 글 ${shared.length}개`, '#/share', 'button primary grow')) : null,
     works.length
@@ -582,6 +593,75 @@ async function libraryScreen() {
         h('p', {}, h('strong', { textContent: genre ? `아직 ${genre} 작품이 없어요` : '아직 작품이 없어요' }),
           h('span', { textContent: '새 작품은 오른쪽 위 메뉴에서 추가해 주세요.' }))),
   ];
+}
+
+// A | B switch under the title. Hover lights the other shelf on a computer; on a phone it is a tap.
+function shelfTabs(active) {
+  const tab = (name, label, href) => h('a', { textContent: label, href, className: 'shelf', ariaCurrent: name === active ? 'page' : null });
+  return h('nav', { className: 'shelves', ariaLabel: '보관함 전환' }, tab('A', 'A 보관함', '#/'), tab('B', 'B 보관함', '#/notes'));
+}
+
+const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
+
+function noteRow(note) {
+  const preview = note.body.trim().split('\n')[0];
+  return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
+    h('strong', { textContent: note.title || '제목 없음' }),
+    h('small', { textContent: [note.kind, preview].filter(Boolean).join(' · ') })));
+}
+
+async function notesScreen() {
+  const all = await allNotes();
+  const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
+  const notes = all.filter(n => !kind || n.kind === kind).sort((a, b) => b.updated - a.updated);
+  const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
+    const tab = button(name || '전체', () => { setSetting({ noteKind: name }); render(); }, 'genre');
+    tab.setAttribute('aria-pressed', name === kind);
+    return tab;
+  }));
+  const create = link('', '#/note/new', 'button plain iconbutton');
+  create.append(icon('plus'));
+  create.ariaLabel = '새 노트';
+  return [
+    header('보관함', null, create),
+    shelfTabs('B'),
+    all.length ? kindTabs : null,
+    notes.length
+      ? h('section', {}, h('h2', {}, kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
+      : h('div', { className: 'empty' },
+        h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
+        h('p', {}, h('strong', { textContent: kind ? `아직 ${kind} 노트가 없어요` : '아직 노트가 없어요' }),
+          h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))),
+  ];
+}
+
+async function noteForm(id) {
+  const note = id === 'new' ? null : await getNote(id);
+  if (id !== 'new' && !note) return notesScreen();
+  let kind = note?.kind ?? (NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : NOTE_KINDS[0]);
+  const title = h('input', { type: 'text', id: 'note-title', className: 'subtitle', value: note?.title ?? '', placeholder: '제목' });
+  const body = h('textarea', { id: 'note-body', className: 'body', value: note?.body ?? '', placeholder: '내용을 적어주세요.' });
+  const kindButtons = NOTE_KINDS.map(name => button(name, () => { kind = name; mark(); }, 'choicebox'));
+  const mark = () => kindButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === kind));
+  mark();
+  const remove = note ? button('삭제', async () => {
+    if (!await ask(`"${note.title || '제목 없음'}" 노트를 지울까요?${syncNote()}`, { ok: '지우기', danger: true })) return;
+    await locked(() => removeNote(note.id));
+    location.replace('#/notes');
+  }, 'plain') : null;
+  const form = h('form', {},
+    h('div', { className: 'genrepick' }, ...kindButtons),
+    h('div', { className: 'sheet' }, title, body),
+    h('div', { className: 'bottombar' }, h('div', {}, remove, h('button', { className: 'primary grow', textContent: '저장' }))));
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (!title.value.trim() && !body.value.trim()) return toast('제목이나 내용을 적어주세요.');
+    const saved = { id: note?.id ?? newId(), title: title.value.trim(), body: body.value, kind, updated: Date.now() };
+    await locked(() => saveNote(saved));
+    navigator.storage?.persist?.();
+    location.replace('#/notes');
+  };
+  return [header(note ? '노트 수정' : '새 노트', '#/notes'), form];
 }
 
 // Covers are shrunk before saving so the library stays light.
@@ -1174,6 +1254,8 @@ async function render() {
   else if (screen === 'share') nodes = await shareScreen();
   else if (screen === 'search') nodes = await searchScreen();
   else if (screen === 'collect') nodes = await collectScreen();
+  else if (screen === 'notes') nodes = await notesScreen();
+  else if (screen === 'note' && workId) nodes = await noteForm(workId);
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);
