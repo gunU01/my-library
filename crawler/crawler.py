@@ -284,6 +284,16 @@ def defender_redirect(page):
         return False
 
 
+def raise_wall(page, cause=None):
+    """Raise when the page is a screen that asks for a person: the site's check page, a captcha or a login."""
+    if defender_redirect(page):
+        raise CrawlError('defender_redirect', DEFENDER_MESSAGE) from cause
+    if captcha_wall(page):
+        raise CrawlError('captcha_required', CAPTCHA_REQUIRED) from cause
+    if login_wall(page):
+        raise CrawlError('login_required', LOGIN_REQUIRED) from cause
+
+
 def restriction_signal(page, address):
     """Describe a generic sign of an access wall, or return None."""
     try:
@@ -442,12 +452,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
                             if exc.code in ('selector_timeout', 'empty_content'):
-                                if defender_redirect(page):
-                                    raise CrawlError('defender_redirect', DEFENDER_MESSAGE) from exc
-                                if captcha_wall(page):
-                                    raise CrawlError('captcha_required', CAPTCHA_REQUIRED) from exc
-                                if login_wall(page):
-                                    raise CrawlError('login_required', LOGIN_REQUIRED) from exc
+                                raise_wall(page, exc)
                                 if sign := restriction_signal(page, address):
                                     raise wall(sign) from exc
                                 if blocked_hosts:
@@ -459,12 +464,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
                         if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
                             # A redirect away from the viewer is often a captcha or login screen. Only its path is reported.
-                            if defender_redirect(page):
-                                raise CrawlError('defender_redirect', DEFENDER_MESSAGE)
-                            if captcha_wall(page):
-                                raise CrawlError('captcha_required', CAPTCHA_REQUIRED)
-                            if login_wall(page):
-                                raise CrawlError('login_required', LOGIN_REQUIRED)
+                            raise_wall(page)
                             raise wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
 
                     yield page, visit, verify
