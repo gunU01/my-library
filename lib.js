@@ -37,6 +37,18 @@ const parseTags = text => (text ?? '').split(/[,#]/).map(t => t.trim()).filter(B
 // Spacing and letter case should not decide whether two keywords are the same.
 const tagKey = tag => tag.normalize('NFC').toLowerCase().replace(/\s+/g, '');
 
+// An episode's text made ready for searching, kept as long as the episode object: redoing it for the
+// whole library on every typed letter made search lag.
+const prepared = new WeakMap();
+function searchableText(episode) {
+  let entry = prepared.get(episode);
+  if (entry?.text !== episode.text) {
+    const body = episode.text.normalize('NFC');
+    prepared.set(episode, entry = { text: episode.text, body, lower: body.toLowerCase() });
+  }
+  return entry;
+}
+
 // A work must carry every selected keyword. Typed words match the work's own
 // information, or the title and text of its episodes.
 function searchLibrary(works, query, tags, limit = 50) {
@@ -53,8 +65,8 @@ function searchLibrary(works, query, tags, limit = 50) {
   const episodes = [];
   for (const work of tagged) {
     for (const episode of work.episodes) {
-      const body = episode.text.normalize('NFC');
-      const at = body.toLowerCase().indexOf(needle);
+      const { body, lower } = searchableText(episode);
+      const at = lower.indexOf(needle);
       if (at < 0 && !has(episode.title)) continue;
       if (episodes.length === limit) return { works: found, episodes, more: true };
       const from = Math.max(0, at - 20);
@@ -171,16 +183,22 @@ function missingInfo(work, info, known = []) {
 function newCollected(episodes, items, added) {
   const result = [...episodes];
   const sorted = [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const position = item => result.findIndex(e => e.id === 'crawl-' + item.key);
+  const have = new Set(result.map(e => e.id));
+  const position = item => {
+    const id = 'crawl-' + item.key;
+    return have.has(id) ? result.findIndex(e => e.id === id) : -1;
+  };
   sorted.forEach((item, i) => {
-    if (position(item) >= 0) return;
+    const id = 'crawl-' + item.key;
+    if (have.has(id)) return;
     let at = -1;
     for (let j = i - 1; at < 0 && j >= 0; j--) {
       const before = position(sorted[j]);
       if (before >= 0) at = before + 1;
     }
     for (let j = i + 1; at < 0 && j < sorted.length; j++) at = position(sorted[j]);
-    result.splice(at < 0 ? result.length : at, 0, { id: 'crawl-' + item.key, added, title: item.title, text: item.text });
+    result.splice(at < 0 ? result.length : at, 0, { id, added, title: item.title, text: item.text });
+    have.add(id);
   });
   const orderOf = new Map(items.filter(item => item.order != null).map(item => ['crawl-' + item.key, item.order]));
   const slots = result.flatMap((e, i) => orderOf.has(e.id) ? [i] : []);
@@ -190,7 +208,7 @@ function newCollected(episodes, items, added) {
 }
 
 // Whether the title read from the work's page is the library work's title. Spaces and case are
-// ignored and one title may hold the other ("[원피스] 우리 친구지?" holds "우리 친구지?"). An unknown
+// ignored and one title may hold the other ("[분류] 작품 제목" holds "작품 제목"). An unknown
 // page title cannot disagree.
 function titlesMatch(libraryTitle, pageTitle) {
   const plain = text => (text ?? '').toLowerCase().replace(/\s+/g, '');
@@ -198,7 +216,7 @@ function titlesMatch(libraryTitle, pageTitle) {
   return !b || !a || a.includes(b) || b.includes(a);
 }
 
-// A title that starts with "[genre/sub-genre]" is saved without it: "[화산귀환] 호가명이 되었다" is "호가명이 되었다".
+// A title that starts with "[genre/sub-genre]" is saved without it: "[장르/세부장르] 작품 제목" is "작품 제목".
 // A title that is nothing but the bracket is kept as it is.
 function plainTitle(title) {
   const plain = (title ?? '').replace(/^\s*\[[^\]]*\]\s*/, '').trim();
@@ -216,30 +234,6 @@ function sortedByNumber(episodes) {
   return result;
 }
 
-// What an import changed, kept so it can be taken back: the episode ids before it and the ones it added.
-// A second import of the same work soon after joins the first, so one undo takes back an automatic import.
-const IMPORT_JOIN_MS = 60 * 60 * 1000;
-function importRecord(previous, work, before, added, at, created = false) {
-  const join = previous && previous.workId === work.id && at - previous.at < IMPORT_JOIN_MS;
-  return {
-    workId: work.id, title: work.title, at,
-    created: join ? previous.created : created,
-    before: join ? previous.before : before,
-    added: join ? [...new Set([...previous.added, ...added])] : added
-  };
-}
-
-// The episodes without what the import added, in the order they had before it.
-function undoneImport(episodes, record) {
-  const gone = new Set(record.added);
-  const rank = new Map(record.before.map((id, i) => [id, i]));
-  const kept = episodes.filter(e => !gone.has(e.id));
-  const slots = kept.flatMap((e, i) => rank.has(e.id) ? [i] : []);
-  const inOrder = slots.map(i => kept[i]).sort((a, b) => rank.get(a.id) - rank.get(b.id));
-  slots.forEach((slot, n) => { kept[slot] = inOrder[n]; });
-  return kept;
-}
-
 // Page layout of the reader. The text flows in CSS columns; on a wide screen two columns make one
 // spread, like an open book. Page numbers count single columns, the reader moves one spread at a time.
 const SPREAD_MIN_WIDTH = 900;
@@ -254,4 +248,4 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, plainTitle, sortedByNumber, importRecord, undoneImport, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };

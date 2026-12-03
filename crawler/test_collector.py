@@ -5,6 +5,7 @@ import signal
 import sqlite3
 import threading
 from contextlib import contextmanager
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -671,6 +672,31 @@ def test_a_repeated_defender_redirect_stops_after_the_bounded_retries(tmp_path):
     again = FakeSource(episodes(2))
     run(tmp_path, again, unblock=True)  # a person who checked the site may resume by hand
     assert again.opened == 1 and statuses(tmp_path) == ['COMPLETED', 'COMPLETED']
+
+
+def clock_at(monkeypatch, hour):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 2, hour, 4, 5, tzinfo=tz)
+    monkeypatch.setattr(collector, 'datetime', Clock)
+
+
+@pytest.mark.parametrize('code', ['access_denied', 'defender_redirect'])
+def test_a_blocked_episode_keeps_the_local_time_of_the_block(tmp_path, monkeypatch, code):
+    clock_at(monkeypatch, 3)
+    link = episodes(1)[0]['link']
+    run(tmp_path, FakeSource(episodes(1), {link: [crawler.CrawlError(code, 'stopped') for _ in range(9)]}))
+    assert records(tmp_path)[0]['error'] == f'{code}: stopped (차단 시각 2026-01-02 03:04)'
+    clock_at(monkeypatch, 9)
+    assert run(tmp_path, FakeSource(episodes(1)))['reason'] == 'blocked'  # looking again later does not move the time
+    assert records(tmp_path)[0]['error'].endswith('(차단 시각 2026-01-02 03:04)')
+
+
+def test_a_blocked_listing_reports_the_local_time_of_the_block(tmp_path, monkeypatch):
+    clock_at(monkeypatch, 3)
+    result = run(tmp_path, FakeSource([], {'list': [crawler.CrawlError('access_denied', 'HTTP 403')]}))
+    assert result['reason'] == 'blocked' and result['error'] == 'HTTP 403 (차단 시각 2026-01-02 03:04)'
 
 
 def test_redirect_to_defender_is_reported_by_the_real_session(tmp_path, monkeypatch):
