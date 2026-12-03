@@ -53,6 +53,11 @@ def event(name, level=logging.INFO, **fields):
     log.log(level, name, extra={'fields': fields})
 
 
+def blocked_message(message):
+    """The error kept for a block, ending with the moment it happened in this computer's local time."""
+    return f'{message} (차단 시각 {datetime.now():%Y-%m-%d %H:%M})'
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record):
         return json.dumps({'time': datetime.now(timezone.utc).isoformat(timespec='seconds'),
@@ -257,7 +262,7 @@ def discover(source, stop, wait):
                 return None, 'interrupted', None
             if exc.code in RESTRICTIONS or exc.code == 'defender_redirect':
                 event('access_restricted', logging.ERROR, stage='discovery', code=exc.code, error=str(exc))
-                return None, 'blocked', str(exc)
+                return None, 'blocked', blocked_message(str(exc))
             delay = retry_delay(attempt, exc.retry_after) if exc.transient else None
             if delay is None or attempt == MAX_RETRIES:
                 event('discovery_failed', logging.ERROR, code=exc.code, error=str(exc))
@@ -345,11 +350,13 @@ def run_tasks(store, source, limit, stop, wait):
                     if stop.is_set():
                         return 'interrupted'
                     continue
+                message = blocked_message(message)
                 store.set_status(task_id, 'BLOCKED', message)  # not anti_bot: a person who checked the site may --unblock
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
                 return 'blocked'
             if code in RESTRICTIONS:
+                message = blocked_message(message)
                 store.set_status(task_id, 'BLOCKED', message)
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
