@@ -788,24 +788,9 @@ async function mapScreen() {
     edges.set(key, edge);
   }
   const inMap = new Set([...edges.values()].flatMap(e => [e.a, e.b]));
-  // Boxes only help when there are several worlds to tell apart. With one world, or none, everyone shares
-  // one open canvas, which keeps the lines short.
   const worldOf = id => (byId.get(id).worlds ?? []).map(w => byId.get(w)).find(n => n?.kind === '세계관');
-  const boxed = new Set([...inMap].map(id => worldOf(id)?.id).filter(Boolean)).size >= 2;
-  const groupOf = id => {
-    if (!boxed) return { key: 'all', title: '', order: 0, plain: true };
-    const world = worldOf(id);
-    return world ? { key: 'w:' + world.id, title: '세계관 · ' + (world.title || '제목 없음'), order: 0 } : { key: 'none', title: '소속 없음', order: 1 };
-  };
-  const groups = new Map();
-  for (const id of inMap) {
-    const g = groupOf(id);
-    if (!groups.has(g.key)) groups.set(g.key, { ...g, ids: [] });
-    groups.get(g.key).ids.push(id);
-  }
-  const ordered = [...groups.values()].sort((a, b) => a.order - b.order);
   const back = header('관계도', '#/notes');
-  if (!ordered.length) {
+  if (!inMap.size) {
     return [back, h('div', { className: 'empty' }, h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
       h('p', {}, h('strong', { textContent: '아직 이어진 관계가 없어요' }),
         h('span', { textContent: '캐릭터 노트의 "관계"에서 다른 캐릭터와 이어 보세요.' })))];
@@ -825,89 +810,137 @@ async function mapScreen() {
     return [f.age, f.role].filter(x => x?.trim()).map(x => x.trim()).join(' / ');
   };
 
-  // Inside each group the characters start on a grid; the lines pull related ones together, everyone pushes
-  // everyone away, well-connected ones drift to the middle, and no two ever overlap. No randomness.
-  // A wide canvas: it grows with the number of characters, and the view can zoom and move over it freely.
-  const W = Math.max(480, Math.round(Math.sqrt(inMap.size) * 240)), PAD = 8, CELL_W = 116, CELL_H = 124, TAB = 30;
-  const place = (g, top) => {
-    const n = g.ids.length;
-    const inside = new Set(g.ids);
-    const links = [...edges.values()].filter(e => inside.has(e.a) && inside.has(e.b));
-    const near = new Map(g.ids.map(id => [id, new Set()]));
-    for (const e of links) { near.get(e.a).add(e.b); near.get(e.b).add(e.a); }
-    const order = [...g.ids].sort((a, b) => near.get(b).size - near.get(a).size || degree.get(b) - degree.get(a) || a.localeCompare(b));
-    // Rings: the best connected character in the middle, the ones it is related to around it, then the next ring.
-    // Characters not reachable from the middle start further rings of their own.
-    const layers = [], seen = new Set();
-    for (const start of order) {
+  // ---- Layout. Characters of one world gather inside a dotted circle; the others float outside the circles.
+  // Each world is laid out on its own (best connected in the middle, the rest in rings), the worlds are set on the
+  // canvas without touching, and then lines, repulsion and the circles settle everything together. No randomness.
+  const keyOf = id => worldOf(id)?.id ?? '';
+  const near = new Map([...inMap].map(id => [id, new Set()]));
+  for (const e of edges.values()) { near.get(e.a).add(e.b); near.get(e.b).add(e.a); }
+  const byDegree = (a, b) => degree.get(b) - degree.get(a) || a.localeCompare(b);
+  const clusters = new Map();
+  for (const id of [...inMap].sort(byDegree)) {
+    const key = keyOf(id);
+    if (!clusters.has(key)) clusters.set(key, { key, world: key ? byId.get(key) : null, ids: [] });
+    clusters.get(key).ids.push(id);
+  }
+  const list = [...clusters.values()].sort((a, b) => (b.key ? 1 : 0) - (a.key ? 1 : 0) || b.ids.length - a.ids.length);
+  const ringLayout = ids => {
+    const inside = new Set(ids), layers = [], seen = new Set();
+    for (const start of ids) {
       if (seen.has(start)) continue;
       let ring = [start];
       seen.add(start);
       while (ring.length) {
         layers.push(ring);
         const next = [];
-        for (const id of ring) for (const o of [...near.get(id)].sort((a, b) => near.get(b).size - near.get(a).size || a.localeCompare(b))) if (!seen.has(o)) { seen.add(o); next.push(o); }
+        for (const id of ring) for (const o of [...near.get(id)].filter(o => inside.has(o)).sort(byDegree)) if (!seen.has(o)) { seen.add(o); next.push(o); }
         ring = next;
       }
     }
     const radii = [0];
-    for (let k = 1; k < layers.length; k++) radii.push(Math.max(radii[k - 1] + 100, layers[k].length * 100 / (2 * Math.PI)));
-    const reach = radii[radii.length - 1];
-    const box = { x: PAD, y: top, w: W - 2 * PAD, h: TAB + 96 + 2 * reach + 70 };
-    const cx = box.x + box.w / 2, cy = box.y + TAB + 48 + reach;
-    const squeeze = Math.min(1, (box.w / 2 - 60) / Math.max(reach, 1));
-    const pos = new Map();
+    for (let k = 1; k < layers.length; k++) radii.push(Math.max(radii[k - 1] + 104, layers[k].length * 104 / (2 * Math.PI)));
+    const out = new Map();
     layers.forEach((ring, k) => ring.forEach((id, i) => {
       const angle = -Math.PI / 2 + k * 0.7 + (2 * Math.PI * i) / ring.length;
-      pos.set(id, [cx + radii[k] * Math.cos(angle) * squeeze, cy + radii[k] * Math.sin(angle)]);
+      out.set(id, [radii[k] * Math.cos(angle), radii[k] * Math.sin(angle)]);
     }));
-    for (let step = 0; step < 300; step++) {
-      const cool = 1 - step / 300;
-      const push = new Map(order.map(id => [id, [0, 0]]));
-      for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
-        const [a, b] = [pos.get(order[i]), pos.get(order[k])];
-        let dx = a[0] - b[0], dy = a[1] - b[1];
-        const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2), f = 13000 / d2;
-        dx /= d; dy /= d;
-        push.get(order[i])[0] += dx * f; push.get(order[i])[1] += dy * f;
-        push.get(order[k])[0] -= dx * f; push.get(order[k])[1] -= dy * f;
+    return out;
+  };
+  const crossCount = (a, b) => [...edges.values()].filter(e => (keyOf(e.a) === a.key && keyOf(e.b) === b.key) || (keyOf(e.a) === b.key && keyOf(e.b) === a.key)).length;
+  const placed = [];
+  for (const c of list) {
+    c.local = ringLayout(c.ids);
+    c.R = Math.max(66, ...[...c.local.values()].map(p => Math.hypot(...p))) + 62;
+    if (!placed.length) { c.c = [0, 0]; placed.push(c); continue; }
+    const linked = placed.filter(o => crossCount(c, o) > 0);
+    const aim = (linked.length ? linked : placed).reduce((m, o) => [m[0] + o.c[0] / (linked.length || placed.length), m[1] + o.c[1] / (linked.length || placed.length)], [0, 0]);
+    for (let r = 0; !c.c; r += 40) {
+      const found = [];
+      for (let a = 0; a < 360; a += 15) {
+        const p = [aim[0] + r * Math.cos(a * Math.PI / 180), aim[1] + r * Math.sin(a * Math.PI / 180)];
+        if (placed.every(o => Math.hypot(p[0] - o.c[0], p[1] - o.c[1]) >= o.R + c.R + 40)) found.push(p);
       }
-      for (const e of links) {
-        const [a, b] = [pos.get(e.a), pos.get(e.b)];
-        const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = (d - 110) * 0.05;
-        push.get(e.a)[0] += dx / d * f; push.get(e.a)[1] += dy / d * f;
-        push.get(e.b)[0] -= dx / d * f; push.get(e.b)[1] -= dy / d * f;
-      }
-      for (const id of order) {
-        const p = pos.get(id), f = push.get(id), pull = 0.004 * (degree.get(id) ?? 0);
-        f[0] += (cx - p[0]) * pull; f[1] += (cy - p[1]) * pull;
-        p[0] = Math.min(box.x + box.w - 50, Math.max(box.x + 50, p[0] + Math.max(-14, Math.min(14, f[0])) * cool));
-        p[1] = Math.min(box.y + box.h - 66, Math.max(box.y + TAB + 30, p[1] + Math.max(-14, Math.min(14, f[1])) * cool));
-      }
-      // A circle with its name under it needs a box this big; boxes never overlap, whatever the lines pull.
-      for (let i = 0; i < n; i++) for (let k = i + 1; k < n; k++) {
-        const [a, b] = [pos.get(order[i]), pos.get(order[k])];
-        const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 100 - Math.abs(dy);
-        if (ox <= 0 || oy <= 0) continue;
-        if (ox < oy) { const m = Math.sign(dx || 1) * ox / 2; a[0] += m; b[0] -= m; } else { const m = Math.sign(dy || 1) * oy / 2; a[1] += m; b[1] -= m; }
+      if (found.length) c.c = found.sort((p, q) => linked.reduce((m, o) => m + Math.hypot(p[0] - o.c[0], p[1] - o.c[1]), 0) - linked.reduce((m, o) => m + Math.hypot(q[0] - o.c[0], q[1] - o.c[1]), 0))[0];
+    }
+    placed.push(c);
+  }
+  const pos = new Map();
+  for (const c of list) for (const [id, p] of c.local) pos.set(id, [c.c[0] + p[0], c.c[1] + p[1]]);
+  const ids = [...inMap];
+  const worldsOnly = list.filter(c => c.key);
+  const circleOf = c => {
+    const pts = c.ids.map(id => pos.get(id));
+    const mid = [pts.reduce((m, p) => m + p[0], 0) / pts.length, pts.reduce((m, p) => m + p[1], 0) / pts.length];
+    return { mid, R: Math.max(64, ...pts.map(p => Math.hypot(p[0] - mid[0], p[1] - mid[1]))) + 58 };
+  };
+  for (let step = 0; step < 360; step++) {
+    const cool = Math.max(0.12, 1 - step / 360);
+    const push = new Map(ids.map(id => [id, [0, 0]]));
+    for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
+      const [a, b] = [pos.get(ids[i]), pos.get(ids[k])];
+      let dx = a[0] - b[0], dy = a[1] - b[1];
+      const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2), f = 13000 / d2;
+      dx /= d; dy /= d;
+      push.get(ids[i])[0] += dx * f; push.get(ids[i])[1] += dy * f;
+      push.get(ids[k])[0] -= dx * f; push.get(ids[k])[1] -= dy * f;
+    }
+    for (const e of edges.values()) {
+      const [a, b] = [pos.get(e.a), pos.get(e.b)], same = keyOf(e.a) === keyOf(e.b);
+      const dx = b[0] - a[0], dy = b[1] - a[1], d = Math.max(Math.hypot(dx, dy), 1), f = same ? (d - 110) * 0.05 : (d - 260) * 0.006;
+      push.get(e.a)[0] += dx / d * f; push.get(e.a)[1] += dy / d * f;
+      push.get(e.b)[0] -= dx / d * f; push.get(e.b)[1] -= dy / d * f;
+    }
+    for (const c of list) {
+      const mid = circleOf(c).mid;
+      for (const id of c.ids) {
+        const p = pos.get(id), f = push.get(id), pull = (c.key ? 0.035 : 0.006) + 0.003 * degree.get(id);
+        f[0] += (mid[0] - p[0]) * pull; f[1] += (mid[1] - p[1]) * pull;
       }
     }
-    return { box, pos };
-  };
-
-  let top = TAB;
-  const boxes = [], spot = new Map();
-  for (const g of ordered) {
-    const { box, pos } = place(g, top);
-    for (const [id, p] of pos) spot.set(id, p);
-    const label = `${g.title}  ${g.ids.length}`;
-    const tabWidth = 20 + [...label].length * 9.5;
-    if (!g.plain) boxes.push(el('g', {},
-      el('rect', { x: box.x, y: box.y, width: box.w, height: box.h - 8, rx: 22, class: 'mapbox' }),
-      el('rect', { x: box.x + 16, y: box.y - 11, width: tabWidth, height: 22, rx: 11, class: 'maptab' }),
-      el('text', { x: box.x + 26, y: box.y + 4, class: 'maptitle' }, label)));
-    top += box.h + 8;
+    for (const id of ids) {
+      const p = pos.get(id), f = push.get(id);
+      p[0] += Math.max(-14, Math.min(14, f[0])) * cool;
+      p[1] += Math.max(-14, Math.min(14, f[1])) * cool;
+    }
+    // Circles never overlap each other, and a character of no world (or of another world) stays out of a circle.
+    const rings = worldsOnly.map(c => ({ c, ...circleOf(c) }));
+    for (let i = 0; i < rings.length; i++) for (let k = i + 1; k < rings.length; k++) {
+      const [a, b] = [rings[i], rings[k]], dx = b.mid[0] - a.mid[0], dy = b.mid[1] - a.mid[1], d = Math.max(Math.hypot(dx, dy), 1), gap = (a.R + b.R + 36 - d) / 2;
+      if (gap <= 0) continue;
+      for (const id of a.c.ids) { const p = pos.get(id); p[0] -= dx / d * gap; p[1] -= dy / d * gap; }
+      for (const id of b.c.ids) { const p = pos.get(id); p[0] += dx / d * gap; p[1] += dy / d * gap; }
+    }
+    for (const ring of rings) for (const id of ids) {
+      if (keyOf(id) === ring.c.key) continue;
+      const p = pos.get(id), dx = p[0] - ring.mid[0], dy = p[1] - ring.mid[1], d = Math.max(Math.hypot(dx, dy), 1), gap = ring.R + 52 - d;
+      if (gap > 0) { p[0] += dx / d * gap; p[1] += dy / d * gap; }
+    }
+    // A circle with its name under it needs a box this big; characters never overlap.
+    for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
+      const [a, b] = [pos.get(ids[i]), pos.get(ids[k])];
+      const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 100 - Math.abs(dy);
+      if (ox <= 0 || oy <= 0) continue;
+      if (ox < oy) { const m = Math.sign(dx || 1) * ox / 2; a[0] += m; b[0] -= m; } else { const m = Math.sign(dy || 1) * oy / 2; a[1] += m; b[1] -= m; }
+    }
   }
+  const finalRings = worldsOnly.map(c => ({ c, ...circleOf(c) }));
+  const PAD = 70;
+  let [minX, minY, maxX, maxY] = [1e9, 1e9, -1e9, -1e9];
+  for (const [, p] of pos) { minX = Math.min(minX, p[0] - 60); maxX = Math.max(maxX, p[0] + 60); minY = Math.min(minY, p[1] - 30); maxY = Math.max(maxY, p[1] + 62); }
+  for (const r of finalRings) { minX = Math.min(minX, r.mid[0] - r.R); maxX = Math.max(maxX, r.mid[0] + r.R); minY = Math.min(minY, r.mid[1] - r.R - 14); maxY = Math.max(maxY, r.mid[1] + r.R); }
+  const shift = [PAD - minX, PAD - minY];
+  const spot = new Map([...pos].map(([id, p]) => [id, [p[0] + shift[0], p[1] + shift[1]]]));
+  const W = maxX - minX + 2 * PAD, top = maxY - minY + 2 * PAD;
+  const boxes = finalRings.map(({ c, mid, R }) => {
+    const [cx, cy] = [mid[0] + shift[0], mid[1] + shift[1]];
+    const label = `${c.world.title || '제목 없음'}  ${c.ids.length}`;
+    const fs = Math.round(Math.min(30, Math.max(14, R * 0.085))); // a big world gets a bigger name, so it still reads zoomed out
+    const tabWidth = 24 + [...label].length * fs * 0.8, tabHeight = fs * 1.9;
+    return el('g', {},
+      el('circle', { cx, cy, r: R, class: 'mapworld' }),
+      el('rect', { x: cx - tabWidth / 2, y: cy - R - tabHeight / 2, width: tabWidth, height: tabHeight, rx: tabHeight / 2, class: 'maptab' }),
+      el('text', { x: cx, y: cy - R + fs * 0.35, class: 'maptitle', style: `font-size:${fs}px` }, label));
+  });
 
   // Lines: curved a little when two characters share more than one relation, with arrowheads by kind.
   const defs = el('defs');
