@@ -37,6 +37,18 @@ const parseTags = text => (text ?? '').split(/[,#]/).map(t => t.trim()).filter(B
 // Spacing and letter case should not decide whether two keywords are the same.
 const tagKey = tag => tag.normalize('NFC').toLowerCase().replace(/\s+/g, '');
 
+// An episode's text made ready for searching, kept as long as the episode object: redoing it for the
+// whole library on every typed letter made search lag.
+const prepared = new WeakMap();
+function searchableText(episode) {
+  let entry = prepared.get(episode);
+  if (entry?.text !== episode.text) {
+    const body = episode.text.normalize('NFC');
+    prepared.set(episode, entry = { text: episode.text, body, lower: body.toLowerCase() });
+  }
+  return entry;
+}
+
 // A work must carry every selected keyword. Typed words match the work's own
 // information, or the title and text of its episodes.
 function searchLibrary(works, query, tags, limit = 50) {
@@ -53,8 +65,8 @@ function searchLibrary(works, query, tags, limit = 50) {
   const episodes = [];
   for (const work of tagged) {
     for (const episode of work.episodes) {
-      const body = episode.text.normalize('NFC');
-      const at = body.toLowerCase().indexOf(needle);
+      const { body, lower } = searchableText(episode);
+      const at = lower.indexOf(needle);
       if (at < 0 && !has(episode.title)) continue;
       if (episodes.length === limit) return { works: found, episodes, more: true };
       const from = Math.max(0, at - 20);
@@ -171,16 +183,22 @@ function missingInfo(work, info, known = []) {
 function newCollected(episodes, items, added) {
   const result = [...episodes];
   const sorted = [...items].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-  const position = item => result.findIndex(e => e.id === 'crawl-' + item.key);
+  const have = new Set(result.map(e => e.id));
+  const position = item => {
+    const id = 'crawl-' + item.key;
+    return have.has(id) ? result.findIndex(e => e.id === id) : -1;
+  };
   sorted.forEach((item, i) => {
-    if (position(item) >= 0) return;
+    const id = 'crawl-' + item.key;
+    if (have.has(id)) return;
     let at = -1;
     for (let j = i - 1; at < 0 && j >= 0; j--) {
       const before = position(sorted[j]);
       if (before >= 0) at = before + 1;
     }
     for (let j = i + 1; at < 0 && j < sorted.length; j++) at = position(sorted[j]);
-    result.splice(at < 0 ? result.length : at, 0, { id: 'crawl-' + item.key, added, title: item.title, text: item.text });
+    result.splice(at < 0 ? result.length : at, 0, { id, added, title: item.title, text: item.text });
+    have.add(id);
   });
   const orderOf = new Map(items.filter(item => item.order != null).map(item => ['crawl-' + item.key, item.order]));
   const slots = result.flatMap((e, i) => orderOf.has(e.id) ? [i] : []);
