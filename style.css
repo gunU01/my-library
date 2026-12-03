@@ -436,6 +436,8 @@ details.group > summary { display: flex; align-items: center; gap: 8px; min-heig
 details.group > summary::-webkit-details-marker { display: none; }
 details.group > summary::before { content: "▸"; width: 12px; color: var(--sub); font-size: 11px; }
 details.group[open] > summary::before { transform: rotate(90deg); }
+details.group[data-shutting="true"] > summary::before { transform: none; }
+@media (prefers-reduced-motion: no-preference) { details.group > summary::before { transition: transform .24s ease; } }
 details.group > summary small { flex: 1; min-width: 0; overflow: hidden; text-align: right; white-space: nowrap; text-overflow: ellipsis; font-weight: 400; }
 details.group > div { padding-bottom: 8px; }
 
