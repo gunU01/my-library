@@ -1220,7 +1220,7 @@ async function noteForm(id) {
       h('option', { value: '', textContent: '없음 (원작이거나 독립된 세계)' }), ...options.map(n => h('option', { value: n.id, textContent: n.title || '제목 없음' })));
     select.value = parentId;
     parentBox.replaceChildren(h('label', { className: 'field', textContent: '상위 세계관 (패러디라면 원작)' }), select,
-      parentId ? button(`원작 「${titleOf(parentId)}」 열기 ›`, () => openNote(parentId), 'plain') : null,
+      ...(parentId ? [button(`원작 「${titleOf(parentId)}」 열기 ›`, () => openNote(parentId), 'plain')] : []),
       ...noteLinks('이 세계를 바탕으로 한 세계', all.filter(n => n.kind === '세계관' && n.parent === noteId)));
   };
   let keywords = [...(note?.keywords ?? [])];
@@ -1298,7 +1298,7 @@ async function noteForm(id) {
       h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, () => { worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
       worldPicker,
       h('label', { className: 'field', textContent: '원작 인물 (패러디 버전이라면)' }), originSelect,
-      originId ? button(`원작 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain') : null,
+      ...(originId ? [button(`원작 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain')] : []),
       ...noteLinks('이 인물의 패러디 버전', all.filter(n => n.kind === '캐릭터' && n.origin === noteId)),
       h('label', { className: 'field', textContent: '사진 (관계도에 나와요)' }),
       h('div', { className: 'portraitpick' },
