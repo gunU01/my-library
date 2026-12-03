@@ -269,7 +269,7 @@ li.episode b { flex: none; color: var(--accent); font-size: 12px; }
 .tools button.tool:first-child { margin-right: auto; }
 
 /* ---------- A | B shelves ---------- */
-.shelves { margin-right: 2px; font-size: 12px; font-weight: 400; }
+.shelves { margin-right: 2px; }
 .shelves a.shelf { display: inline-block; padding: 12px 4px; color: #5c5c5c; text-decoration: none; }
 .shelves a.shelf:hover { color: var(--fg); }
 .shelves a.shelf[aria-current="page"] { color: var(--fg); }
