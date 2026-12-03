@@ -70,6 +70,31 @@ function toast(message) {
   setTimeout(() => el.remove(), 2500);
 }
 
+// ---------- motion ----------
+
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EASE = 'cubic-bezier(.2,.7,.2,1)';
+
+// Folding sections (<details>) slide open and shut instead of jumping.
+addEventListener('click', event => {
+  const summary = event.target.closest?.('summary');
+  if (!summary || still()) return;
+  event.preventDefault();
+  const box = summary.parentElement;
+  const from = box.offsetHeight;
+  const opening = !box.open || box.dataset.shutting === 'true';
+  box.getAnimations().forEach(slide => slide.cancel());
+  box.open = true;
+  box.dataset.shutting = !opening;
+  const to = opening ? box.offsetHeight : summary.offsetHeight + box.offsetHeight - box.clientHeight;
+  box.style.overflow = 'hidden';
+  box.animate({ height: [from + 'px', to + 'px'] }, { duration: 240, easing: EASE }).onfinish = () => {
+    box.open = opening;
+    box.style.overflow = '';
+    delete box.dataset.shutting;
+  };
+});
+
 // Small line icons drawn for this app.
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
