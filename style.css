@@ -278,3 +278,9 @@ a.shelftitle { view-transition-name: shelf-title; }
 li.note a { padding: 14px 4px; }
 li.note strong { display: block; font-size: 14px; }
 li.note small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+.sheet label.field { font-size: 12px; color: var(--sub); margin: 16px 0 0; }
+.sheet label.field:first-child { margin-top: 12px; }
+.sheet input[type="text"].field { border-bottom: 1px solid var(--line); }
+.sheet textarea.field { min-height: 5.5em; border-bottom: 1px solid var(--line); }
+.sheet textarea.body.memo { min-height: 8em; }
