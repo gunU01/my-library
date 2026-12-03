@@ -884,6 +884,8 @@ async function mapScreen() {
   for (const c of list) for (const [id, p] of c.local) pos.set(id, [c.c[0] + p[0], c.c[1] + p[1]]);
   const ids = [...inMap];
   const worldsOnly = list.filter(c => c.key);
+  // The same position arrays as in `pos`, by index: the pair loops below run millions of times.
+  const points = ids.map(id => pos.get(id));
   const circleOf = c => {
     const pts = c.ids.map(id => pos.get(id));
     const mid = [pts.reduce((m, p) => m + p[0], 0) / pts.length, pts.reduce((m, p) => m + p[1], 0) / pts.length];
@@ -891,14 +893,16 @@ async function mapScreen() {
   };
   for (let step = 0; step < 360; step++) {
     const cool = Math.max(0.12, 1 - step / 360);
-    const push = new Map(ids.map(id => [id, [0, 0]]));
+    const forces = ids.map(() => [0, 0]);
+    const push = new Map(ids.map((id, i) => [id, forces[i]]));
     for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
-      const [a, b] = [pos.get(ids[i]), pos.get(ids[k])];
+      const a = points[i], b = points[k];
       let dx = a[0] - b[0], dy = a[1] - b[1];
       const d2 = Math.max(dx * dx + dy * dy, 36), d = Math.sqrt(d2), f = 13000 / d2;
       dx /= d; dy /= d;
-      push.get(ids[i])[0] += dx * f; push.get(ids[i])[1] += dy * f;
-      push.get(ids[k])[0] -= dx * f; push.get(ids[k])[1] -= dy * f;
+      const to = forces[i], from = forces[k];
+      to[0] += dx * f; to[1] += dy * f;
+      from[0] -= dx * f; from[1] -= dy * f;
     }
     for (const e of edges.values()) {
       const [a, b] = [pos.get(e.a), pos.get(e.b)], same = keyOf(e.a) === keyOf(e.b);
@@ -933,7 +937,7 @@ async function mapScreen() {
     }
     // A circle with its name under it needs a box this big; characters never overlap.
     for (let i = 0; i < ids.length; i++) for (let k = i + 1; k < ids.length; k++) {
-      const [a, b] = [pos.get(ids[i]), pos.get(ids[k])];
+      const a = points[i], b = points[k];
       const dx = a[0] - b[0], dy = a[1] - b[1], ox = 100 - Math.abs(dx), oy = 100 - Math.abs(dy);
       if (ox <= 0 || oy <= 0) continue;
       if (ox < oy) { const m = Math.sign(dx || 1) * ox / 2; a[0] += m; b[0] -= m; } else { const m = Math.sign(dy || 1) * oy / 2; a[1] += m; b[1] -= m; }
