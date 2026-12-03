@@ -267,3 +267,12 @@ li.episode b { flex: none; color: var(--accent); font-size: 12px; }
 .progress input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--accent); }
 .tools button.tool { flex: 0 0 64px; display: flex; flex-direction: column; gap: 2px; min-height: 52px; padding: 4px 0; border: 0; background: transparent; font-size: 11px; }
 .tools button.tool:first-child { margin-right: auto; }
+
+/* ---------- A | B shelves ---------- */
+.shelves { display: flex; margin: -4px 0 12px; border-bottom: 1px solid var(--line); }
+.shelves a.shelf { flex: 1; display: flex; align-items: center; justify-content: center; min-height: 44px; border-bottom: 2px solid transparent; color: var(--sub); text-decoration: none; font-size: 14px; }
+.shelves a.shelf:hover { color: var(--fg); background: #ffffff0a; }
+.shelves a.shelf[aria-current="page"] { color: var(--fg); border-bottom-color: var(--accent); font-weight: 700; }
+li.note a { padding: 14px 4px; }
+li.note strong { display: block; font-size: 14px; }
+li.note small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
