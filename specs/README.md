@@ -14,6 +14,7 @@
 ```
 specs/
   constitution.md   항상 지키는 규칙
+  codemap.md        고칠 곳을 찾는 지도
   _template/        복사해서 쓰는 양식
   NNN-short-name/   기능 하나 (spec.md, plan.md, tasks.md)
 ```
