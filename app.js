@@ -393,7 +393,7 @@ async function collectScreen() {
     detail.textContent = !data.active && data.last_error ? `마지막 오류: ${explainError(data.last_error)}` : '';
     start.disabled = data.active;
     stop.disabled = !data.active;
-    unblock.hidden = data.active || !data.blocked || /^(anti_bot|captcha_required):/.test(data.last_error ?? '');
+    unblock.hidden = data.active || !data.blocked;
     importNew(data);
   };
   // Saved in batches of ten and once more when the job ends, so a synced library is not written for every episode.

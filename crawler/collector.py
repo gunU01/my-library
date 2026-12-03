@@ -127,10 +127,8 @@ class Store:
 
     def unblock(self):
         with self.db:
-            # An anti-bot or captcha screen is not something to retry past, so those rows stay blocked.
-            return self.db.execute("UPDATE episodes SET status = 'PENDING', error = NULL WHERE status = 'BLOCKED' "
-                                   "AND COALESCE(error, '') NOT LIKE 'anti_bot:%' "
-                                   "AND COALESCE(error, '') NOT LIKE 'captcha_required:%'").rowcount
+            # Only a person asks for this. A screen that is still there blocks the run again at its first request.
+            return self.db.execute("UPDATE episodes SET status = 'PENDING', error = NULL WHERE status = 'BLOCKED'").rowcount
 
     def info_known(self):
         return self.db.execute('SELECT 1 FROM info').fetchone() is not None

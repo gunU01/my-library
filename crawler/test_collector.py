@@ -685,7 +685,7 @@ def test_redirect_to_defender_is_reported_by_the_real_session(tmp_path, monkeypa
     assert records(tmp_path)[0]['error'].startswith('defender_redirect:')
 
 
-def test_captcha_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypatch):
+def test_captcha_screen_stops_the_job_and_stops_again_when_unblocked_while_it_is_still_there(tmp_path, monkeypatch):
     monkeypatch.setattr(crawler, 'TIMEOUT', 2000)
     requested = []
     pages = {LIST_URL: (200, FIXTURE), FIRST: (200, '<p>자동입력 방지 문자를 입력하세요</p>'), SECOND: (200, CONTENT)}
@@ -693,9 +693,11 @@ def test_captcha_screen_stops_the_job_and_cannot_be_unblocked(tmp_path, monkeypa
         result = run(tmp_path, source)
     assert result['reason'] == 'blocked' and SECOND not in requested
     assert records(tmp_path)[0]['error'].startswith('captcha_required:')
-    again = FakeSource(episodes(1))
-    assert run(tmp_path, again, unblock=True)['reason'] == 'blocked'
-    assert again.opened == 0 and statuses(tmp_path)[0] == 'BLOCKED'
+    requested.clear()
+    with fixture_source(pages, requested) as again:
+        assert run(tmp_path, again, unblock=True)['reason'] == 'blocked'
+    assert requested.count(FIRST) == 1 and SECOND not in requested  # one request, then it stops again
+    assert statuses(tmp_path)[0] == 'BLOCKED'
 
 
 def test_redirect_to_a_captcha_screen_is_reported_as_captcha_required(tmp_path, monkeypatch):
