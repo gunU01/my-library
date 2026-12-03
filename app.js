@@ -104,6 +104,17 @@ addEventListener('click', event => {
   requestAnimationFrame(() => alike()[at]?.animate({ scale: [.88, 1.07, 1] }, { duration: 260, easing: EASE }));
 }, true);
 
+// Lets something leave before it is removed: a card folds up, a chip shrinks away.
+async function leave(el) {
+  if (still()) return;
+  el.inert = true; // no second tap while it goes
+  const chip = el.matches('.chip');
+  if (!chip) el.style.overflow = 'hidden';
+  await el.animate(chip ? { opacity: [1, 0], scale: [1, .7] }
+    : [{ height: el.offsetHeight + 'px', opacity: 1 }, { height: 0, minHeight: 0, opacity: 0, marginTop: 0, marginBottom: 0, paddingTop: 0, paddingBottom: 0, borderWidth: 0 }],
+  { duration: chip ? 160 : 220, easing: 'ease', fill: 'forwards' }).finished;
+}
+
 // Small line icons drawn for this app.
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
@@ -1276,7 +1287,7 @@ async function noteForm(id) {
     } });
     keywordBox.replaceChildren(
       h('label', { className: 'field', textContent: '키워드' }),
-      h('div', { className: 'tags' }, ...keywords.map(word => button(`#${word} ✕`, () => toggleKeyword(word), 'chip'))),
+      h('div', { className: 'tags' }, ...keywords.map(word => button(`#${word} ✕`, async event => { await leave(event.target); toggleKeyword(word); }, 'chip'))),
       own,
       keywordPick);
     keywordPick.replaceChildren(h('summary', { textContent: '키워드 골라 넣기' }),
@@ -1324,7 +1335,7 @@ async function noteForm(id) {
     const rows = relations.filter(r => person(r.to)).map(r => h('div', { className: 'relrow' },
       h('div', { className: 'relhead' },
         h('strong', { textContent: person(r.to).title || '제목 없음' }),
-        button('✕', () => { relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini')),
+        button('✕', async event => { await leave(event.target.closest('.relrow')); relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini')),
       h('input', { type: 'text', value: r.label, placeholder: '관계 (예: 라이벌)', ariaLabel: '관계', oninput: event => { r.label = event.target.value; } }),
       h('small', { textContent: '종류 (선 색)' }),
       h('div', { className: 'reltypes', role: 'group', ariaLabel: '관계 종류' }, ...Object.keys(REL_TYPES).map(type => {
@@ -1352,7 +1363,7 @@ async function noteForm(id) {
         button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick));
     worldSection.content.replaceChildren(...[
       h('label', { className: 'field', textContent: '소속 세계관' }),
-      h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, () => { worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
+      h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, async event => { await leave(event.target); worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
       worldPicker,
       h('label', { className: 'field', textContent: '원작 인물 (패러디 버전이라면)' }), originSelect,
       originId ? button(`원작 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain') : null,
@@ -1458,9 +1469,11 @@ async function noteForm(id) {
       h('div', { className: 'factionhead' },
         h('i', { className: 'dot', style: `background:${factionColor(f)}` }),
         h('input', { type: 'text', value: f.name, placeholder: '세력 이름', ariaLabel: '세력 이름', oninput: event => { f.name = event.target.value; drawFactionMap(); } }),
-        button('✕', async () => {
+        button('✕', async event => {
+          const row = event.target.closest('.faction');
           if ((f.name.trim() || f.desc.trim()) && !await ask(`"${factionLabel(f)}" 세력을 지울까요?`, { ok: '지우기', danger: true })) return;
-          factions.splice(i, 1);
+          await leave(row);
+          factions.splice(factions.indexOf(f), 1);
           for (const o of factions) o.rels = o.rels.filter(r => r.to !== f.id);
           drawFactions();
         }, 'plain mini')),
@@ -1499,7 +1512,7 @@ async function noteForm(id) {
     const picker = h('div', { className: 'linkpick' });
     const drawLinks = () => {
       const linked = [...links].map(known).filter(Boolean);
-      chips.replaceChildren(...linked.map(n => button(`${n.kind} · ${n.title || '제목 없음'} ✕`, () => { links.delete(n.id); drawLinks(); }, 'chip')));
+      chips.replaceChildren(...linked.map(n => button(`${n.kind} · ${n.title || '제목 없음'} ✕`, async event => { await leave(event.target); links.delete(n.id); drawLinks(); }, 'chip')));
       const free = linkable.filter(n => !links.has(n.id));
       picker.replaceChildren(...(linkable.length ? free.map(n => button(`+ ${n.kind} · ${n.title || '제목 없음'}`, () => { links.add(n.id); drawLinks(); }, 'choicebox'))
         : [h('p', { className: 'hint', textContent: '캐릭터나 세계관 노트를 먼저 만들면 여기서 연결할 수 있어요.' })]));
@@ -1581,9 +1594,11 @@ async function noteForm(id) {
         h('em', { textContent: String(part.blocks.length) }),
         button('▲', () => { swap(parts, at, -1); drawPlot(); }, 'plain mini'),
         button('▼', () => { swap(parts, at, 1); drawPlot(); }, 'plain mini'),
-        button('✕', async () => {
+        button('✕', async event => {
+          const column = event.target.closest('.part');
           if (part.blocks.length && !await ask(`"${part.title || '파트'}" 파트와 블록 ${part.blocks.length}개를 지울까요?`, { ok: '지우기', danger: true })) return;
-          parts.splice(at, 1);
+          await leave(column);
+          parts.splice(parts.indexOf(part), 1);
           drawPlot();
         }, 'plain mini')),
       ...(collapsed.has(part.id) ? [] : [
@@ -1663,7 +1678,8 @@ async function noteForm(id) {
       kind === '세계관' ? factionBox : null,
       NOTE_KEYWORDS[kind] ? keywordBox : null,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
-      asked ? button(asking ? '질문 닫기' : '질문으로 채우기', () => {
+      asked ? button(asking ? '질문 닫기' : '질문으로 채우기', async () => {
+        if (asking) await leave(box.querySelector('.question'));
         asking = !asking;
         draw();
         box.querySelector('.question')?.scrollIntoView({ block: 'center' });
@@ -2265,7 +2281,7 @@ async function searchScreen() {
 
   function show() {
     picked.replaceChildren(...search.tags.map(tag => {
-      const chip = button(`#${tag} ✕`, () => { toggle(tag); table.redraw(); }, 'chip');
+      const chip = button(`#${tag} ✕`, async () => { await leave(chip); toggle(tag); table.redraw(); }, 'chip');
       chip.ariaLabel = tag + ' 해제';
       return chip;
     }));
