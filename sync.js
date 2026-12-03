@@ -8,7 +8,14 @@
   const stable = value => JSON.stringify(value, (key, v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
     : v);
-  const same = (a, b) => stable(a) === stable(b);
+  // Equal as far as the saved JSON goes: key order and properties without a value do not matter.
+  // Compared in place, because writing a large library out as text made every sync slow.
+  function same(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== 'object' || typeof b !== 'object' || Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) return a.length === b.length && a.every((v, i) => same(v, b[i]));
+    return Object.keys(a).every(k => same(a[k], b[k])) && Object.keys(b).every(k => a[k] !== undefined || b[k] === undefined);
+  }
   const byId = list => new Map((list ?? []).map(item => [item.id, item]));
 
   function hash(text) {
@@ -165,7 +172,8 @@
       if (tree.truncated) throw new SyncError('server');
       const files = tree.tree.filter(f => f.type === 'blob' && PATH.test(f.path));
 
-      let last = await state.load();
+      const stored = await state.load();
+      let last = stored;
       if (last?.repo !== repo) last = { works: {}, shas: {} };
       // Without the marker the repository is new, wiped or replaced. Upload again instead of
       // reading its emptiness as "everything was deleted".
@@ -260,10 +268,12 @@
       }
 
       // Anything written while the network was busy is merged again, not overwritten.
-      await local.apply(current => mergeLibrary(snapshot, current, merged));
+      // With nothing new for this device, applying and saving would only rewrite what is already there.
+      if (!same(merged, snapshot)) await local.apply(current => mergeLibrary(snapshot, current, merged));
       if (progress && progressNewer.length) await progress.apply(Object.fromEntries(progressNewer.map(id => [id, mergedProgress[id]])));
-      if (notes) await notes.apply(current => mergeNotes(noteSnapshot, current, mergedNotes));
-      await state.save({ repo, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha });
+      if (notes && notesNewer.length) await notes.apply(current => mergeNotes(noteSnapshot, current, mergedNotes));
+      const agreed = { repo, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha };
+      if (!same(agreed, stored)) await state.save(agreed);
       return {
         uploaded: changed.length,
         downloaded: [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length + progressNewer.length + notesNewer.length,
