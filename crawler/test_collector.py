@@ -787,6 +787,25 @@ def test_the_account_is_used_only_for_a_work_that_asks_for_a_login(tmp_path, mon
     assert opened == [False, True] and visits == [(False, LIST_URL), (True, LIST_URL)]
 
 
+def test_the_first_browser_is_closed_before_the_account_one_opens(tmp_path, monkeypatch):
+    fake_browser(monkeypatch, tmp_path, session_exists=True)
+    fake, live = crawler.browser_session, []
+
+    @contextmanager
+    def exclusive(url, **options):
+        assert not live  # Playwright's sync API cannot be started twice in one thread
+        live.append(True)
+        try:
+            with fake(url, **options) as opened:
+                yield opened
+        finally:
+            live.pop()
+    monkeypatch.setattr(crawler, 'browser_session', exclusive)
+    with collector.browser_source(LIST_URL) as source:
+        assert len(source.discover()) == 1
+    assert not live
+
+
 def test_a_work_that_needs_no_login_never_gets_the_account(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True, needs_login=False)
     with collector.browser_source(LIST_URL) as source:
