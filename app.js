@@ -642,10 +642,19 @@ function noteRow(note) {
     h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') })), remove);
 }
 
+let noteQuery = '';
+
+// Everything a note says, so that one search box finds it by title, text, plot block or linked name.
+function noteText(note, names) {
+  return [note.title, note.body, ...Object.values(note.fields ?? {}),
+    ...(note.parts ?? []).flatMap(part => [part.title, part.desc, ...part.blocks.flatMap(block => [block.title, block.body, ...block.links.map(id => names.get(id))])])]
+    .filter(Boolean).join('\n').toLowerCase();
+}
+
 async function notesScreen() {
   const all = await allNotes();
+  const names = new Map(all.map(n => [n.id, n.title]));
   const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
-  const notes = all.filter(n => !kind || n.kind === kind).sort((a, b) => b.updated - a.updated);
   const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
     const tab = button(name || '전체', () => { setSetting({ noteKind: name }); render(); }, 'genre');
     tab.setAttribute('aria-pressed', name === kind);
@@ -654,15 +663,28 @@ async function notesScreen() {
   const create = link('', '#/note/new', 'button plain iconbutton');
   create.append(icon('plus'));
   create.ariaLabel = '새 노트';
+  const list = h('div', {});
+  const drawList = () => {
+    const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => noteText(n, names).includes(w)))
+      .sort((a, b) => b.updated - a.updated);
+    list.replaceChildren(notes.length
+      ? h('section', {}, h('h2', {}, words.length ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
+      : words.length
+        ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '찾는 노트가 없어요' })))
+        : h('div', { className: 'empty' },
+          h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
+          h('p', {}, h('strong', { textContent: kind ? `아직 ${kind} 노트가 없어요` : '아직 노트가 없어요' }),
+            h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))));
+  };
+  drawList();
+  const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
+    oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
     shelfHeader('B', create),
+    all.length ? search : null,
     all.length ? kindTabs : null,
-    notes.length
-      ? h('section', {}, h('h2', {}, kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
-      : h('div', { className: 'empty' },
-        h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
-        h('p', {}, h('strong', { textContent: kind ? `아직 ${kind} 노트가 없어요` : '아직 노트가 없어요' }),
-          h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))),
+    list,
   ];
 }
 
