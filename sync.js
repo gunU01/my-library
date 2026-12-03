@@ -84,6 +84,22 @@
     return result;
   }
 
+  // The B shelf: notes keyed by id. A note changed on both sides keeps the other side's text and
+  // saves this side's text as a copy, the same rule as episodes.
+  function mergeNotes(base, mine, theirs) {
+    const result = {};
+    for (const id of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
+      let copy = null;
+      const kept = choose(base[id], mine[id], theirs[id], (_, ours, other) => {
+        copy = { ...ours, id: `${id}-c${hash(stable(ours))}`, title: `${ours.title} (충돌 사본)` };
+        return other;
+      });
+      if (kept) result[id] = kept;
+      if (copy && !mine[copy.id] && !theirs[copy.id]) result[copy.id] = copy;
+    }
+    return result;
+  }
+
   // ---------- GitHub ----------
 
   class SyncError extends Error {
@@ -130,12 +146,13 @@
 
   const PATH = /^works\/([^/]+)\.json$/;
   const PROGRESS = 'progress.json';
+  const NOTES = 'notes.json'; // every B-shelf note in one file
   const MARKER = 'library.json'; // says "this repository already holds the library"
 
   // local.read() -> works by id. local.apply(fn) must replace the library with fn(current) atomically.
   // state.load() / state.save() keep what both sides agreed on last time.
   // progress (optional): read() -> reading positions by work id, apply(map) stores the newer ones.
-  async function syncOnce({ api, repo, local, state, progress }) {
+  async function syncOnce({ api, repo, local, state, progress, notes }) {
     const info = check(await api('GET', `/repos/${repo}`));
     // Never upload manuscripts to a repository other people can read.
     if (info.private !== true) throw new SyncError('public');
@@ -194,12 +211,35 @@
       const progressChanged = Boolean(progress) && !same(mergedProgress, remoteProgress);
       const progressNewer = Object.keys(mergedProgress).filter(id => !same(mergedProgress[id], myProgress[id]));
 
-      if (changed.length || !marked || progressChanged) {
+      // Notes live in one file. A damaged file stops the sync, because skipping it would look like a deletion.
+      let remoteNotes = {};
+      let notesSha = last.notesSha;
+      const notesFile = tree.tree.find(f => f.type === 'blob' && f.path === NOTES);
+      if (notes && notesFile) {
+        notesSha = notesFile.sha;
+        if (last.notesSha === notesFile.sha && last.notes) remoteNotes = last.notes;
+        else {
+          const blob = check(await api('GET', `/repos/${repo}/git/blobs/${notesFile.sha}`));
+          try { remoteNotes = JSON.parse(fromBase64(blob.content)).notes; } catch { throw new SyncError('broken'); }
+          if (!remoteNotes || typeof remoteNotes !== 'object' || Array.isArray(remoteNotes)) throw new SyncError('broken');
+        }
+      }
+      const noteSnapshot = notes ? await notes.read() : {};
+      const mergedNotes = notes ? mergeNotes(last.notes ?? {}, noteSnapshot, remoteNotes) : {};
+      const notesChanged = Boolean(notes) && !same(mergedNotes, remoteNotes);
+      const notesNewer = Object.keys({ ...mergedNotes, ...noteSnapshot }).filter(id => !same(mergedNotes[id], noteSnapshot[id]));
+
+      if (changed.length || !marked || progressChanged || notesChanged) {
         const entries = marked ? [] : [{ path: MARKER, mode: '100644', type: 'blob', content: '{"app":"my-library"}\n' }];
         if (progressChanged) {
           const content = JSON.stringify({ app: 'my-library', progress: mergedProgress });
           entries.push({ path: PROGRESS, mode: '100644', type: 'blob', content });
           progressSha = await blobSha(content);
+        }
+        if (notesChanged) {
+          const content = JSON.stringify({ app: 'my-library', notes: mergedNotes });
+          entries.push({ path: NOTES, mode: '100644', type: 'blob', content });
+          notesSha = await blobSha(content);
         }
         for (const id of changed) {
           const entry = { path: `works/${id}.json`, mode: '100644', type: 'blob' };
@@ -222,16 +262,17 @@
       // Anything written while the network was busy is merged again, not overwritten.
       await local.apply(current => mergeLibrary(snapshot, current, merged));
       if (progress && progressNewer.length) await progress.apply(Object.fromEntries(progressNewer.map(id => [id, mergedProgress[id]])));
-      await state.save({ repo, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha });
+      if (notes) await notes.apply(current => mergeNotes(noteSnapshot, current, mergedNotes));
+      await state.save({ repo, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha });
       return {
         uploaded: changed.length,
-        downloaded: [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length + progressNewer.length,
+        downloaded: [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length + progressNewer.length + notesNewer.length,
       };
     }
     throw new SyncError('busy');
   }
 
-  const api = { same, mergeEpisodes, mergeLibrary, mergeProgress, syncOnce, githubApi, SyncError };
+  const api = { same, mergeEpisodes, mergeLibrary, mergeProgress, mergeNotes, syncOnce, githubApi, SyncError };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.Sync = api;
 })();
