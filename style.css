@@ -368,6 +368,7 @@ svg.relmap { display: block; width: 100%; height: auto; transition: width .28s c
 .relmap.picked .mapnode.self .ring { stroke: #fff; stroke-width: 3; }
 .relmap.picked .mapedgebox .mapedge { opacity: .08; }
 .relmap.picked .mapedgebox.on .mapedge { opacity: 1; stroke-width: 1.9; }
+.relmap.picked .mapedgebox:not(.on) .maplabel { opacity: 0; }
 .relmap.picked .mapedgebox.on .maplabel { opacity: 1; }
 .mapcard { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 14px; border-radius: 12px; background: #161616; animation: rise-in .25s ease; }
 .mapcard small { white-space: pre-line; line-height: 1.7; }
