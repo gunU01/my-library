@@ -582,8 +582,7 @@ async function libraryScreen() {
   menu.ariaLabel = '메뉴';
 
   return [
-    header('보관함', null, find, menu),
-    shelfTabs('A'),
+    shelfHeader('A', find, menu),
     all.length ? genreTabs : null,
     shared.length ? h('div', { className: 'row' }, link(`공유받은 글 ${shared.length}개`, '#/share', 'button primary grow')) : null,
     works.length
@@ -595,10 +594,12 @@ async function libraryScreen() {
   ];
 }
 
-// A | B switch under the title. Hover lights the other shelf on a computer; on a phone it is a tap.
-function shelfTabs(active) {
-  const tab = (name, label, href) => h('a', { textContent: label, href, className: 'shelf', ariaCurrent: name === active ? 'page' : null });
-  return h('nav', { className: 'shelves', ariaLabel: '보관함 전환' }, tab('A', 'A 보관함', '#/'), tab('B', 'B 보관함', '#/notes'));
+// A | B switch beside the title, kept quiet: two small letters, the current one lit.
+function shelfHeader(active, ...extra) {
+  const tab = (name, href) => h('a', { textContent: name, href, className: 'shelf', ariaLabel: name + ' 보관함', ariaCurrent: name === active ? 'page' : null });
+  const bar = header('보관함', null, ...extra);
+  bar.querySelector('h1').append(h('span', { className: 'shelves' }, tab('A', '#/'), tab('B', '#/notes')));
+  return bar;
 }
 
 const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
@@ -623,8 +624,7 @@ async function notesScreen() {
   create.append(icon('plus'));
   create.ariaLabel = '새 노트';
   return [
-    header('보관함', null, create),
-    shelfTabs('B'),
+    shelfHeader('B', create),
     all.length ? kindTabs : null,
     notes.length
       ? h('section', {}, h('h2', {}, kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
