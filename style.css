@@ -360,7 +360,7 @@ svg.relmap { display: block; width: 100%; height: auto; transition: width .28s c
 .relmap .mapnode:hover { transform: scale(1.05); }
 .relmap .mapnode .ring { fill: none; stroke: #fff; stroke-width: 1.3; transition: stroke .2s, stroke-width .2s; }
 .relmap .mapnode .ring.plain { fill: #000; stroke: #fff; }
-.relmap .mapname { fill: #fff; font-size: 16px; font-weight: 600; text-anchor: middle; pointer-events: none; }
+.relmap .mapname { fill: #fff; font-size: 11px; font-weight: 600; text-anchor: middle; pointer-events: none; }
 .relmap .mapfull { fill: #fff; font-size: 12.5px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; pointer-events: none; }
 .relmap .mapsub { fill: #8f9aa8; font-size: 10.5px; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 2.5px; pointer-events: none; }
 .relmap.picked .mapnode { opacity: .2; }
