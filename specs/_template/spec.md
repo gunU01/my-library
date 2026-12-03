@@ -1,21 +1,21 @@
-# NNN 기능 이름
+# NNN Feature name
 
-상태: 초안 (초안 → 승인 → 구현 중 → 완료)
+Status: Draft (Draft → Approved → Implementing → Done)
 
-## 문제
+## Problem
 
-지금 무엇이 불편하거나 안 되는가.
+What is inconvenient or not working now.
 
-## 동작
+## Behavior
 
-사용하는 사람이 보는 결과를 쓴다. 구현 방법은 plan에 쓴다.
+Describe the result the person using the app sees. Implementation goes in the plan.
 
-## 하지 않는 것
+## Out of scope
 
-## 완료 조건
+## Acceptance criteria
 
-- [ ] 1. 직접 확인할 수 있는 문장으로 쓴다.
+- [ ] 1. Write each as a sentence that can be checked directly.
 
-## 열린 질문
+## Open questions
 
-승인 전에 모두 답을 정한다.
+Answer all of them before approval.
