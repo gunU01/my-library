@@ -36,16 +36,14 @@ progress { width: 100%; accent-color: var(--accent); }
 label { display: block; font-size: 13px; margin: 12px 0 4px; }
 input[type="text"], input[type="password"], textarea { width: 100%; font: inherit; font-size: 16px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: var(--fg); }
 textarea { min-height: 45vh; resize: vertical; line-height: 1.6; }
-input:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); }
+input:focus-visible, textarea:focus-visible { outline: none; }
 textarea.intro { min-height: 10em; }
 form input[type="text"], form input[type="password"], form textarea { background: var(--surface); }
 textarea { resize: none; }
 .sheet { background: var(--surface); border-radius: 12px; padding: 4px 16px 12px; margin-bottom: 12px; }
 .sheet input[type="text"], .sheet textarea { background: transparent; border: 0; border-radius: 0; padding: 12px 0; }
 .sheet input[type="text"].subtitle { font-size: 18px; font-weight: 700; padding: 16px 0 14px; border-bottom: 1px solid var(--line); }
-.sheet input[type="text"].subtitle:focus-visible { border-bottom-color: var(--accent); }
 .sheet textarea.body { min-height: 52vh; }
-.sheet:focus-within { box-shadow: inset 0 0 0 1px #3d4a42; }
 .count { display: block; text-align: right; border-top: 1px solid var(--line); padding-top: 10px; }
 label.section { font-size: 13px; font-weight: 700; margin: 12px 0 0; }
 button.outline { background: transparent; border-color: var(--accent); color: var(--accent); font-weight: 700; min-height: 52px; border-radius: 12px; }
@@ -123,7 +121,7 @@ main:has(.bottombar) { padding-bottom: calc(90px + env(safe-area-inset-bottom));
 /* ---------- search ---------- */
 .button.find { padding: 0; min-width: 44px; }
 header input[type="search"] { flex: 1; min-width: 0; font: inherit; font-size: 16px; min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 999px; background: #1a1a1a; color: var(--fg); }
-header input[type="search"]:focus-visible { outline: none; border-color: var(--accent); }
+header input[type="search"]:focus-visible { outline: none; }
 .kw { margin: 0 -16px; }
 .kw .tabs { margin: 0; }
 .kwrow { display: flex; border-bottom: 1px solid #222; }
@@ -186,7 +184,7 @@ a, button, summary { -webkit-tap-highlight-color: transparent; }
 button, a.button, li a { touch-action: manipulation; transition: transform .12s ease, background-color .15s ease, filter .15s ease; }
 button:not(:disabled):active, a.button:active { transform: scale(.96); filter: brightness(1.3); }
 li a:active { background-color: #1b1b1b; }
-a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+*, *:focus, *:focus-visible { outline: none; }
 @media (hover: hover) { button:not(:disabled):hover, a.button:hover { filter: brightness(1.15); } }
 
 
@@ -305,3 +303,8 @@ dialog.blockdialog { max-height: 88vh; overflow-y: auto; }
 .linkpick { display: flex; flex-wrap: wrap; gap: 6px; max-height: 30vh; overflow-y: auto; }
 .linkpick button.choicebox { min-height: 40px; padding: 4px 12px; font-size: 13px; }
 ul.usedin li a { padding: 10px 2px; font-size: 13px; color: var(--accent); }
+
+.blocktools { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; }
+.blocktools .hint { flex: 1; margin: 0; }
+dialog.ask .blocktools button { min-height: 36px; padding: 4px 10px; background: transparent; font-size: 13px; color: var(--sub); }
+dialog.ask .blocktools button.remove { color: #e06a5f; }
