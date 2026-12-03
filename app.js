@@ -777,7 +777,7 @@ async function mapScreen() {
   };
   const degree = new Map();
   for (const e of edges.values()) for (const id of [e.a, e.b]) degree.set(id, (degree.get(id) ?? 0) + 1);
-  const radius = id => (20 + Math.min(degree.get(id) ?? 0, 6) * 1.5) * 2 / 3; // the more relations, the bigger
+  const radius = () => 15;
   const subtitle = id => {
     const f = byId.get(id).fields ?? {};
     return [f.age, f.role].filter(x => x?.trim()).map(x => x.trim()).join(' / ');
