@@ -449,3 +449,7 @@ li.note small.tagline { color: var(--accent); }
 .factionmap svg { display: block; width: 100%; height: auto; margin-top: 12px; border-radius: 12px; background: #101010; }
 .factionname { fill: #fff; font-size: 13px; }
 .factionrel { font-size: 11px; paint-order: stroke; stroke: #101010; stroke-width: 4px; }
+
+.sheet input[type="text"].factionadd { padding: 10px 12px; background: #232323; border-radius: 8px; border: 0; }
+.faction details summary { min-height: 0; padding: 8px 0 0; }
+.factionnode, .factionline { cursor: pointer; }
