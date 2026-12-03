@@ -1,47 +1,47 @@
-# 명세 주도 개발 (SDD)
+# Spec-Driven Development (SDD)
 
-코드를 고치기 전에 무엇을 왜 만드는지 문서로 정하고 승인받는다. 도구 없이 마크다운 파일만 쓴다.
+Before changing code, write down what is being built and why, and get it approved. Plain Markdown files only, no tooling. Documents in this folder are written in English.
 
-## 대상
+## Scope
 
-- 명세를 쓴다: 새 기능, 동작 변경, 저장 데이터 형식 변경.
-- 명세 없이 바로 고친다: 의도한 동작이 분명한 버그, 문구와 스타일 손질, 동작이 그대로인 리팩토링과 속도 개선.
+- Write a spec for: new features, behavior changes, stored data format changes.
+- Fix directly without a spec: bugs where the intended behavior is clear, wording and style touch-ups, refactoring and speed work that keeps behavior the same.
 
-헷갈리면 명세를 쓴다.
+When in doubt, write a spec.
 
-## 폴더
+## Folders
 
 ```
 specs/
-  constitution.md   항상 지키는 규칙
-  codemap.md        고칠 곳을 찾는 지도
-  _template/        복사해서 쓰는 양식
-  NNN-short-name/   기능 하나 (spec.md, plan.md, tasks.md)
+  constitution.md   rules that always apply
+  codemap.md        map for finding the code to change
+  _template/        forms to copy
+  NNN-short-name/   one feature (spec.md, plan.md, tasks.md)
 ```
 
-번호는 `001`부터 비어 있는 다음 번호를 쓰고, 이름은 영어 소문자와 `-`로 짓는다.
+Take the next free number starting from `001`. Name the folder with lowercase English letters and `-`.
 
-## 기능 하나를 진행하는 순서
+## Steps for one feature
 
-| 순서 | 할 일 | 산출물 | 다음으로 넘어가는 조건 |
+| Step | What to do | Output | Move on when |
 | --- | --- | --- | --- |
-| 1. Spec | `_template/spec.md`를 복사해 문제, 동작, 완료 조건을 쓴다. 구현 방법은 쓰지 않는다. | `spec.md` | 열린 질문이 없고 사용자가 승인 |
-| 2. Plan | [constitution.md](constitution.md)를 확인하고 고칠 파일, 방법, 검증 방법을 정한다. | `plan.md` | 사용자가 승인 |
-| 3. Tasks | 따로 검증하고 커밋할 수 있는 단위로 나눈다. | `tasks.md` | 완료 조건마다 맡는 작업이 있음 |
-| 4. 구현 | 작업을 하나씩 한다. 검증하고, `tasks.md`에 표시하고, 커밋한다. | 코드와 커밋 | 모든 작업 완료 |
-| 5. 검증 | spec의 완료 조건을 하나씩 실제로 확인한다. | `spec.md`의 상태를 `완료`로 | 확인 못 한 조건은 그대로 적어 둠 |
+| 1. Spec | Copy `_template/spec.md` and write the problem, behavior and acceptance criteria. No implementation details. | `spec.md` | No open questions remain and the user approves |
+| 2. Plan | Check [constitution.md](constitution.md), then decide the files to change, the approach and how to verify. | `plan.md` | The user approves |
+| 3. Tasks | Split into units that can be verified and committed separately. | `tasks.md` | Every acceptance criterion has a task |
+| 4. Implement | Do one task at a time: verify, check it off in `tasks.md`, commit. | Code and commits | All tasks are done |
+| 5. Verify | Actually check each acceptance criterion in the spec. | Status in `spec.md` set to `Done` | Criteria that could not be checked are noted as such |
 
-구현하다가 spec과 다르게 해야 하면 멈추고, spec부터 고쳐 다시 승인받는다.
+If the implementation has to differ from the spec, stop, update the spec first and get it approved again.
 
-## 커밋
+## Commits
 
-- 승인받은 spec과 plan, tasks는 구현 전에 한 번 커밋한다.
-- 구현은 작업마다 커밋하고, 그 작업의 `tasks.md` 표시를 함께 넣는다.
+- Commit the approved spec, plan and tasks once before implementing.
+- Commit each implementation task separately, including its check mark in `tasks.md`.
 
-## 에이전트에게 맡길 때
+## Asking an agent
 
-"`<기능>`의 spec을 써 줘"로 시작한다. 에이전트는 각 단계의 승인을 받기 전에 다음 단계로 가지 않는다.
+Start with "Write the spec for `<feature>`". The agent does not move to the next step without approval for the current one.
 
-## 주의
+## Caution
 
-이 폴더는 공개 저장소에 있고, `main`에 병합되면 GitHub Pages로도 공개된다. 실제 데이터는 넣지 않는다. Pages의 Jekyll이 Liquid 문법을 해석하므로, 중괄호를 겹쳐 쓰거나 중괄호와 퍼센트 기호를 붙여 쓰지 않는다.
+This folder is in a public repository, and once merged into `main` it is also published on GitHub Pages. Do not put real data in it. Jekyll on Pages interprets Liquid syntax, so never double curly braces or put a curly brace next to a percent sign.

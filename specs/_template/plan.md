@@ -1,19 +1,19 @@
-# NNN 구현 계획
+# NNN Implementation plan
 
-## 방법
+## Approach
 
-## 고칠 파일과 함수
+## Files and functions to change
 
-구현할 때 다시 찾지 않도록 함수 이름까지 쓴다.
+Name the functions so implementation does not have to search again.
 
-## 저장 데이터
+## Stored data
 
-형식이 바뀌는지, 이미 저장된 데이터는 어떻게 읽는지 쓴다. 바뀌지 않으면 "변화 없음".
+Say whether the format changes and how already stored data is read. If nothing changes, write "No change".
 
-## constitution 확인
+## Constitution check
 
-어긋나는 항목이 있으면 이유를 쓴다. 없으면 "어긋남 없음".
+Give the reason for anything that departs from it. If nothing does, write "No conflicts".
 
-## 검증
+## Verification
 
-완료 조건 번호마다 확인 방법을 쓴다.
+For each acceptance criterion number, say how it is checked.
