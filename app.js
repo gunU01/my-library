@@ -1819,8 +1819,7 @@ function workScreen(work) {
     rows.replaceChildren(...episodes.map(e => h('li', { className: e === last ? 'episode current' : 'episode' },
       h('a', { href: `#/read/${work.id}/${e.id}` },
         h('span', { className: 'about' }, h('strong', { textContent: e.title }),
-          h('small', { textContent: [`${e.text.length.toLocaleString()}자`, e.added && new Date(e.added).toLocaleDateString('ko')].filter(Boolean).join(' · ') })),
-        h('b', { textContent: '보기' })))));
+          h('small', { textContent: [`${e.text.length.toLocaleString()}자`, e.added && new Date(e.added).toLocaleDateString('ko')].filter(Boolean).join(' · ') }))))));
   };
   fill();
 
@@ -2330,6 +2329,7 @@ async function render() {
     app.classList.toggle('immersed', reader);
     app.replaceChildren(...nodes.filter(Boolean));
     scrollTo(0, 0);
+    if (screen === 'work') app.querySelector('li.episode.current')?.scrollIntoView({ block: 'center', behavior: 'instant' });
     if (reader) { pager.start(openAt); openAt = null; }
     if (screen === 'search') {
       for (const word of app.querySelectorAll('.words [aria-pressed="true"]')) {
