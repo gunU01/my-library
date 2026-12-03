@@ -218,6 +218,7 @@ def browser_source(url):
                 if not crawler.SESSION_FILE.is_file():
                     raise CrawlError('login_required', crawler.SESSION_MISSING) from exc
                 event('login_used', logging.INFO)
+                stack.close()  # Playwright cannot be started twice in one thread, so the first browser goes first
                 current[:] = open_session(True)
                 account.append(True)
                 visit(address, selector)
