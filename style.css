@@ -342,28 +342,32 @@ button.block small.readmark { color: var(--sub); }
 .notetools button.remove { color: #e06a5f; }
 
 /* ---------- relationship map ---------- */
-.maptools { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 8px; }
+.maptools { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 6px; }
 .maptools > div { display: flex; gap: 2px; }
 .maptools button.mini { min-width: 40px; color: var(--accent); }
-.mapwrap { overflow: auto; margin: 0 -16px; border-block: 1px solid var(--line); max-height: 70vh; -webkit-overflow-scrolling: touch; }
+.maplegend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; font-size: 12px; color: #bbb; }
+.maplegend span { display: inline-flex; align-items: center; gap: 6px; }
+.mapwrap { overflow: auto; margin: 0 -16px; border-block: 1px solid var(--line); max-height: 72vh; -webkit-overflow-scrolling: touch; }
 svg.relmap { display: block; width: 100%; height: auto; transition: width .28s cubic-bezier(.2,.7,.2,1); }
-.relmap .mapbox { fill: #121212; stroke: #262626; }
-.relmap .maptitle { fill: var(--sub); font-size: 15px; font-weight: 700; }
-.relmap .mapedge { stroke: #55665c; stroke-width: 2; stroke-linecap: round; transition: stroke .2s, stroke-width .2s, opacity .2s; }
-.relmap .maplabel { fill: var(--accent); font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #121212; stroke-width: 4px; transition: opacity .2s; }
-.relmap .mapedgebox.quiet .mapedge { opacity: .35; }
+.relmap .mapbox { fill: none; stroke: #4a564e; stroke-width: 1; stroke-dasharray: 2 5; stroke-linecap: round; }
+.relmap .maptab { fill: #14231b; stroke: #2c4a3a; stroke-width: 1; }
+.relmap .maptitle { fill: #b9d8c6; font-size: 12px; font-weight: 600; }
+.relmap .mapedge { stroke-width: 1.2; stroke-linecap: round; transition: opacity .2s, stroke-width .2s; }
+.relmap .maplabel { font-size: 11px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; transition: opacity .2s; }
+.relmap .mapedgebox.quiet .mapedge { opacity: .55; }
 .relmap .mapedgebox.quiet .maplabel { opacity: 0; }
 .relmap .mapnode { cursor: pointer; transition: opacity .25s, transform .2s; outline: none; }
-.relmap .mapnode circle { fill: #10241a; stroke: var(--accent); stroke-width: 2; transition: fill .2s, stroke-width .2s; }
-.relmap .mapnode:hover { transform: scale(1.08); }
-.relmap .mapname { fill: var(--fg); font-size: 14px; font-weight: 700; text-anchor: middle; pointer-events: none; }
-.relmap .mapfull { fill: #bbb; font-size: 13px; text-anchor: middle; paint-order: stroke; stroke: #121212; stroke-width: 4px; pointer-events: none; }
-.relmap.picked .mapnode { opacity: .22; }
+.relmap .mapnode:hover { transform: scale(1.05); }
+.relmap .mapnode .ring { fill: none; stroke: #d8d8d8; stroke-width: 1.3; transition: stroke .2s, stroke-width .2s; }
+.relmap .mapnode .ring.plain { fill: #10241a; stroke: #4fa879; }
+.relmap .mapname { fill: #e8f2ec; font-size: 16px; font-weight: 600; text-anchor: middle; pointer-events: none; }
+.relmap .mapfull { fill: #e6ebf2; font-size: 12.5px; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 3px; pointer-events: none; }
+.relmap .mapsub { fill: #8f9aa8; font-size: 10.5px; text-anchor: middle; paint-order: stroke; stroke: #000; stroke-width: 2.5px; pointer-events: none; }
+.relmap.picked .mapnode { opacity: .2; }
 .relmap.picked .mapnode.on { opacity: 1; }
-.relmap.picked .mapnode.self circle { fill: var(--accent); stroke-width: 3; }
-.relmap.picked .mapnode.self .mapname { fill: #000; }
+.relmap.picked .mapnode.self .ring { stroke: var(--accent); stroke-width: 2.4; }
 .relmap.picked .mapedgebox .mapedge { opacity: .08; }
-.relmap.picked .mapedgebox.on .mapedge { opacity: 1; stroke: var(--accent); stroke-width: 3; }
+.relmap.picked .mapedgebox.on .mapedge { opacity: 1; stroke-width: 1.9; }
 .relmap.picked .mapedgebox.on .maplabel { opacity: 1; }
 .mapcard { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; padding: 14px; border-radius: 12px; background: #161616; animation: rise-in .25s ease; }
 .mapcard small { white-space: pre-line; line-height: 1.7; }
@@ -395,3 +399,11 @@ svg.relmap { display: block; width: 100%; height: auto; transition: width .28s c
   .relmap .mapnode { animation: fade-in .5s ease both; }
 }
 @keyframes grow { from { width: 0; } }
+
+.relrow { flex-wrap: wrap; }
+.reltypes { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.reltypes button.choicebox { min-height: 34px; padding: 2px 12px; font-size: 13px; color: var(--sub); }
+.reltypes button.choicebox[aria-pressed="true"] { color: var(--rel); border-color: var(--rel); background: #ffffff0d; }
+.portraitpick { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.portrait { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
+.portrait.empty { display: flex; align-items: center; justify-content: center; background: #10241a; border: 2px solid var(--accent); font-weight: 700; }
