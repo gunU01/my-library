@@ -16,8 +16,9 @@ from urllib.parse import urljoin, urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
-from adapters import PRIMARY
+from adapters import BY_NAME, PRIMARY
 from adapters.base import origin
+from detector import Tie, detect_site
 from engines import LOCATOR
 
 SCROLL_WAIT_SECONDS = 4.0
@@ -185,7 +186,48 @@ def site_of(page):
     return chosen.get('crawler_site') or PRIMARY, chosen.get('crawler_engine') or LOCATOR
 
 
+def profile_of(page):
+    """The name of the profile chosen for this page, or None before one was chosen."""
+    adapter = getattr(page, '__dict__', {}).get('crawler_site')
+    return adapter.name if adapter else None
+
+
+def use_site(page, profile):
+    page.crawler_site = BY_NAME[profile]
+
+
+def content_selector(profile=None):
+    return BY_NAME.get(profile, PRIMARY).content_selector
+
+
+UNRECOGNIZED = '페이지 구조를 인식하지 못했습니다.'
+
+
+def recognize(page, deadline):
+    """Wait until the page matches a profile well enough, and keep the choice on the page."""
+    page.crawler_site = None
+    engine = site_of(page)[1]
+    end = min(deadline, time.monotonic() + TIMEOUT / 1000)
+    while True:
+        try:
+            adapter = detect_site(page, engine)
+        except Tie as exc:
+            raise CrawlError('unrecognized_structure', f'{UNRECOGNIZED} (같은 비율로 일치: {exc})') from exc
+        except PlaywrightError as exc:  # the page is still changing under the query
+            if time.monotonic() >= end:
+                raise CrawlError('navigation_error', '페이지 구조를 읽지 못했습니다.', transient=True) from exc
+            adapter = None
+        if adapter:
+            page.crawler_site = adapter
+            log.info('사이트 구조: %s (%s 엔진)', adapter.name, engine.name)
+            return adapter
+        if time.monotonic() >= end:
+            raise CrawlError('unrecognized_structure', UNRECOGNIZED)
+        page.wait_for_timeout(100)
+
+
 def navigate(page, url, selector, deadline):
+    """Open `url` and wait for `selector`. Without a selector the page is a work page whose profile is detected."""
     validate_url(url)
     remaining = lambda: max(1, min(TIMEOUT, int((deadline - time.monotonic()) * 1000)))
     if time.monotonic() + REQUEST_DELAY >= deadline:
@@ -199,6 +241,8 @@ def navigate(page, url, selector, deadline):
         raise CrawlError('navigation_error', '페이지 응답이 없습니다.', transient=True)
     check_status(response.status, response.headers.get('retry-after'))
     validate_url(page.url)
+    if selector is None:
+        selector = recognize(page, deadline).link_selector
     try:
         page.wait_for_selector(selector, state='attached', timeout=remaining())
     except PlaywrightTimeout as exc:
@@ -338,7 +382,10 @@ def extract_book_info(page):
 
 
 def oldest_first(episodes):
-    """Reverse a newest-first listing. `sortno` only tells the direction; it is not read as an episode number."""
+    """Sort by the episode number when the profile reads one. Else reverse a newest-first listing: `sortno` only
+    tells the direction; it is not read as an episode number."""
+    if episodes and all(e.get('order') is not None for e in episodes):
+        return sorted(episodes, key=lambda e: e['order'])
     def sort_value(episode):
         return int(dict(part.partition('=')[::2] for part in urlsplit(episode['link']).query.split('&'))['sortno'])
     try:
@@ -410,7 +457,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                         try:
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
-                            if exc.code in ('selector_timeout', 'empty_content'):
+                            if exc.code in ('selector_timeout', 'empty_content', 'unrecognized_structure'):
                                 raise_wall(page, exc)
                                 if sign := restriction_signal(page, address):
                                     raise wall(sign) from exc
@@ -442,13 +489,18 @@ def crawl_rows(url):
     deadline = time.monotonic() + OPERATION_TIMEOUT
     try:
         with browser_session(url) as (page, visit, _):
-            visit(url, EPISODE_LINK_SELECTOR, deadline)
+            visit(url, None, deadline)
+            adapter = site_of(page)[0]
+            if adapter is not PRIMARY:  # primary keeps this short call as it was: the first screen of the listing
+                load_lazy_episodes(page, deadline)
             episodes = extract_episodes(page)
+            if adapter is not PRIMARY:
+                episodes = oldest_first(episodes)
             if not episodes:
                 raise CrawlError('empty_content', '허용된 회차 링크가 없습니다.')
             total = min(len(episodes), MAX_PAGES)
             for index, episode in enumerate(episodes[:total], 1):
-                visit(episode['link'], CONTENT_SELECTOR, deadline)
+                visit(episode['link'], adapter.content_selector, deadline)
                 text = extract_content(page)
                 if not text:
                     raise CrawlError('empty_content', '회차 본문이 비어 있습니다.')
