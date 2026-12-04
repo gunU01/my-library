@@ -749,9 +749,13 @@ async function notesScreen() {
   create.append(icon('plus'));
   create.ariaLabel = '새 노트';
   const find = button('', async () => {
+    find.disabled = true; // no second tap while the search box fades out
+    const boxes = () => [...document.querySelectorAll('.notesearch, .notekeys')];
+    await Promise.all(boxes().map(vanish));
     noteSearchOpen = !noteSearchOpen;
     if (!noteSearchOpen) { noteQuery = ''; noteTags = new Set(); }
     await render();
+    if (!still()) boxes().forEach(box => box.animate({ opacity: [0, 1] }, 200));
     document.querySelector('.notesearch')?.focus();
   }, 'plain iconbutton');
   find.append(icon('search'));
@@ -1905,14 +1909,14 @@ function workScreen(work) {
   };
   fill();
 
-  const episodesView = h('div', {},
+  const episodesView = h('div', { className: 'tabview' },
     h('div', { className: 'between' },
       link('+ 붙여넣기', '#/add/' + work.id, 'button plain'),
       button('+ TXT 파일', () => { txtInput.dataset.work = work.id; txtInput.click(); }, 'plain'),
       byNumber,
       order),
     work.episodes.length ? rows : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));
-  const infoView = h('div', { hidden: true },
+  const infoView = h('div', { className: 'tabview', hidden: true },
     h('p', { className: 'summary', textContent: work.intro || '작품소개가 없습니다.' }),
     h('div', { className: 'tags' }, ...tags.map(t => button('#' + t, () => { search.query = ''; search.tags = [t]; keywordTab = tabFor(t, genresOf(work)) ?? keywordTab; go('#/search'); }, 'chip'))),
     h('div', { className: 'row' }, link('작품 정보 수정', '#/rename/' + work.id), button('작품 삭제', async () => {
@@ -2205,7 +2209,7 @@ function readScreen(work, episode) {
         jump(-1, 'prev', '이전'), jump(1, 'next', '다음'))));
 
   if (!load('tapHint', false)) {
-    const hint = button('', () => { store('tapHint', true); hint.remove(); }, 'taphint');
+    const hint = button('', () => { store('tapHint', true); vanish(hint); }, 'taphint');
     hint.append(...['왼쪽\n이전', '가운데\n메뉴', '오른쪽\n다음'].map(text => h('span', { textContent: text })));
     screen.append(hint);
   }
@@ -2771,7 +2775,7 @@ function passphraseScreen() {
       return;
     }
     navigator.storage?.persist?.();
-    screen.remove();
+    vanish(screen);
     enterApp();
   };
   document.body.append(screen);
@@ -2791,7 +2795,7 @@ function lockScreen() {
     if (typed.length < PIN.length) return;
     if (typed === PIN) {
       removeEventListener('keydown', onKey);
-      screen.remove();
+      vanish(screen);
       enterApp();
       return;
     }
