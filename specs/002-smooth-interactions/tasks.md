@@ -6,5 +6,5 @@ One task is one commit.
 - [x] 2. List entrance only on entering or tab change (acceptance criterion: 2; verify: running animations)
 - [x] 3. Closing drawer, sheets and toasts (acceptance criteria: 3, 4; verify: element counts, `ask` answers once)
 - [x] 4. Reader drag (acceptance criterion: 5; verify: pointer events and article transform)
-- [ ] 5. Soft switches (acceptance criterion: 7; verify: running animations after each switch)
+- [x] 5. Soft switches (acceptance criterion: 7; verify: running animations after each switch)
 - [ ] 6. Bump `VERSION`, update the code map, verify reduced motion guards (acceptance criterion: 8; verify: code check)
