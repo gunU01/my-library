@@ -1,6 +1,6 @@
 # 005 An unsaved episode draft keeps a synced edit
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -36,17 +36,17 @@ A draft that was left and reopened is not.
 
 ## Acceptance criteria
 
-- [ ] 1. Leave a draft, change the same episode as sync would, reopen and save: both texts
+- [x] 1. Leave a draft, change the same episode as sync would, reopen and save: both texts
   exist, the changed one first and the draft right after it marked "(충돌 사본)".
-- [ ] 2. Leave a draft, change nothing else, reopen and save: one episode with the draft text.
-- [ ] 3. As in 1, but type more after reopening: saving still keeps both.
-- [ ] 4. As in 1, but the draft equals the changed episode: no copy is made.
-- [ ] 5. As in 1, but discard the draft: the changed episode is shown, and a later edit and
+- [x] 2. Leave a draft, change nothing else, reopen and save: one episode with the draft text.
+- [x] 3. As in 1, but type more after reopening: saving still keeps both.
+- [x] 4. As in 1, but the draft equals the changed episode: no copy is made.
+- [x] 5. As in 1, but discard the draft: the changed episode is shown, and a later edit and
   save makes no copy.
-- [ ] 6. A draft saved by the previous version still loads. If it differs from the episode,
+- [x] 6. A draft saved by the previous version still loads. If it differs from the episode,
   saving it keeps both.
-- [ ] 7. Adding a new episode, with and without a draft, works as before.
-- [ ] 8. Works, backups and synced files keep their format.
+- [x] 7. Adding a new episode, with and without a draft, works as before.
+- [x] 8. Works, backups and synced files keep their format.
 
 ## Open questions
 
