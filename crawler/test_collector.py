@@ -756,6 +756,9 @@ def test_login_wall_is_reported_as_login_required(tmp_path, monkeypatch):
     assert result['reason'] == 'discovery_failed' and result['error'].startswith('login_required:')
 
 
+PRIMARY_LIST = 'https://www.example.org/book/1'  # the saved login is used only on primary
+
+
 def fake_browser(monkeypatch, tmp_path, session_exists, needs_login=True):
     """Replace the browser: a work that needs a login shows the login wall to a visit without the account."""
     opened, visits = [], []
@@ -782,9 +785,9 @@ def fake_browser(monkeypatch, tmp_path, session_exists, needs_login=True):
 
 def test_the_account_is_used_only_for_a_work_that_asks_for_a_login(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         assert len(source.discover()) == 1
-    assert opened == [False, True] and visits == [(False, LIST_URL), (True, LIST_URL)]
+    assert opened == [False, True] and visits == [(False, PRIMARY_LIST), (True, PRIMARY_LIST)]
 
 
 def test_the_first_browser_is_closed_before_the_account_one_opens(tmp_path, monkeypatch):
@@ -801,21 +804,21 @@ def test_the_first_browser_is_closed_before_the_account_one_opens(tmp_path, monk
         finally:
             live.pop()
     monkeypatch.setattr(crawler, 'browser_session', exclusive)
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         assert len(source.discover()) == 1
     assert not live
 
 
 def test_a_work_that_needs_no_login_never_gets_the_account(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True, needs_login=False)
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         assert len(source.discover()) == 1
     assert opened == [False]
 
 
 def test_without_a_saved_login_the_login_error_is_reported(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=False)
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         with pytest.raises(crawler.CrawlError) as caught:
             source.discover()
     assert caught.value.code == 'login_required' and opened == [False]
@@ -824,7 +827,7 @@ def test_without_a_saved_login_the_login_error_is_reported(tmp_path, monkeypatch
 def test_an_expired_login_is_told_apart_from_a_missing_one(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
     monkeypatch.setattr(crawler, 'browser_session', _always_login_wall(opened))
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         with pytest.raises(crawler.CrawlError) as caught:
             source.discover()
     assert caught.value.code == 'session_expired' and opened == [False, True]  # one more visit with the account, no more
@@ -832,7 +835,7 @@ def test_an_expired_login_is_told_apart_from_a_missing_one(tmp_path, monkeypatch
 
 def test_a_missing_login_names_login_py(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=False)
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         with pytest.raises(crawler.CrawlError) as caught:
             source.discover()
     assert caught.value.code == 'login_required' and 'login.py' in str(caught.value) and crawler.SESSION_MISSING == str(caught.value)
@@ -914,7 +917,7 @@ def test_a_database_from_before_the_cache_is_upgraded(tmp_path):
 def test_the_account_is_opened_by_a_fetch_that_meets_the_login_wall(tmp_path, monkeypatch):
     opened, visits = fake_browser(monkeypatch, tmp_path, session_exists=True)
     monkeypatch.setattr(crawler, 'extract_content', lambda page: 'text')
-    with collector.browser_source(LIST_URL) as source:
+    with collector.browser_source(PRIMARY_LIST) as source:
         source.fetch(FIRST)  # no discovery ran, so the account is not open yet
         source.fetch(SECOND)
     assert opened == [False, True] and visits == [(False, FIRST), (True, FIRST), (True, SECOND)]
