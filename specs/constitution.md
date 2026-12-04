@@ -23,7 +23,7 @@ Every spec and plan follows these rules. To change a rule, edit this document an
 
 ## Running and verifying
 
-- UI: serve with `python3 -m http.server 5500 --bind 127.0.0.1`. The crawler's default CORS list allows only ports 5500 and 8000.
+- UI: serve with `python3 -m http.server 5500 --bind 127.0.0.1`. The crawler's default CORS list allows only local ports 5500 and 8000 and the published app, `https://gunu01.github.io`.
 - Crawler tests: in `crawler/`, run `.venv/bin/python -m pytest -q test_collector.py`. `test_crawler.py` and `test_jobs.py` need `httpx`.
 - JavaScript: the repository has no tests. Check syntax with `node --check <file>` and check changed behavior in the browser. Do not delete or overwrite real data while checking.
 

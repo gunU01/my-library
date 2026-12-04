@@ -19,7 +19,7 @@ async def lifespan(_):
 
 
 app = FastAPI(lifespan=lifespan)
-origins = [s.strip() for s in os.getenv('CRAWLER_FRONTEND_ORIGINS', 'http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5500,http://localhost:5500').split(',') if s.strip()]
+origins = [s.strip() for s in os.getenv('CRAWLER_FRONTEND_ORIGINS', 'http://127.0.0.1:8000,http://localhost:8000,http://127.0.0.1:5500,http://localhost:5500,https://gunu01.github.io').split(',') if s.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=['POST'], allow_headers=['Content-Type'])
 slot = jobs.manager.slot
 app.include_router(jobs.router(origins))
