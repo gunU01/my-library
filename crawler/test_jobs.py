@@ -1,4 +1,5 @@
 """Offline tests for the local job API: the collector source is faked."""
+import importlib
 import threading
 import time
 from contextlib import contextmanager
@@ -154,6 +155,37 @@ def test_invalid_requests(client):
 @pytest.mark.parametrize('headers', [{'Origin': 'https://evil.test'}, {'Origin': 'null'}, {'Host': 'rebound.evil.test'}])
 def test_only_local_host_and_allowed_origin(client, path, headers):
     assert client.post(path, json={'url': URL, 'limit': 1}, headers=headers).status_code == 403
+
+
+PUBLIC_APP = 'https://gunu01.github.io'
+
+
+@pytest.fixture
+def preflight(monkeypatch):
+    def send(origin, configured=None):
+        if configured is None:
+            monkeypatch.delenv('CRAWLER_FRONTEND_ORIGINS', raising=False)
+        else:
+            monkeypatch.setenv('CRAWLER_FRONTEND_ORIGINS', configured)
+        importlib.reload(server)
+        client = TestClient(server.app, base_url='http://127.0.0.1:8000')
+        return client.options('/jobs/status', headers={'Origin': origin, 'Access-Control-Request-Method': 'POST'})
+    yield send
+    monkeypatch.undo()
+    importlib.reload(server)
+
+
+@pytest.mark.parametrize('origin', [PUBLIC_APP, 'http://127.0.0.1:8000', 'http://localhost:8000', ORIGIN, 'http://localhost:5500'])
+def test_default_origins_are_accepted(preflight, origin):
+    assert preflight(origin).headers.get('access-control-allow-origin') == origin
+
+
+def test_default_refuses_other_public_origins(preflight):
+    assert preflight('https://other.github.io').status_code == 400
+
+
+def test_configured_origins_replace_the_default(preflight):
+    assert preflight(PUBLIC_APP, configured=ORIGIN).status_code == 400
 
 
 def test_discovery_error_reaches_the_status(client, monkeypatch):
