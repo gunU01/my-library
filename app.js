@@ -304,12 +304,12 @@ function workRow(w) {
       h('small', { textContent: target.title })) : null);
 }
 
-const backupMark = works => JSON.stringify(works).length;
+const backupMark = (works, notes) => JSON.stringify(works).length + (notes.length ? JSON.stringify(notes).length : 0);
 
-function backupSection(works, closeMenu) {
+function backupSection(works, notes, closeMenu) {
   const done = load('backup', null);
-  const current = backupMark([...works].sort((x, y) => x.id.localeCompare(y.id)));
-  const state = !works.length ? '백업할 작품이 아직 없습니다.'
+  const current = backupMark(works, notes);
+  const state = !works.length && !notes.length ? '백업할 작품이 아직 없습니다.'
     : !done ? '아직 백업한 적이 없습니다.'
     : `마지막 백업은 ${new Date(done.at).toLocaleDateString('ko')}입니다.${done.mark === current ? '' : ' 그 뒤에 바뀐 글이 있습니다.'}`;
   const action = (name, title, onclick) => {
@@ -587,7 +587,8 @@ async function collectScreen() {
 }
 
 // The side menu holds what is not needed while browsing: new work, backup, help.
-function openMenu(works) {
+async function openMenu(works) {
+  const notes = await allNotes();
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
   const closeButton = button('', close, 'plain iconbutton');
@@ -601,7 +602,7 @@ function openMenu(works) {
     h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
     create,
     ...(sync ? [sync, h('p', { className: 'hint sync-status', role: 'status' })] : []),
-    backupSection(works, close),
+    backupSection(works, notes, close),
     h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
       h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
       h('p', { className: 'hint', textContent: '글은 이 휴대전화에 저장됩니다. GitHub 동기화를 연결하지 않았다면 앱이나 브라우저 데이터를 지울 때 함께 사라지니, 백업 파일을 다른 곳에도 보관하세요.' }))));
@@ -2556,7 +2557,7 @@ async function exportBackup() {
   const url = URL.createObjectURL(file);
   h('a', { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  store('backup', { at: Date.now(), mark: backupMark(works) });
+  store('backup', { at: Date.now(), mark: backupMark(works, notes) });
   await render();
   toast('백업 파일을 내보냈습니다.');
 }
