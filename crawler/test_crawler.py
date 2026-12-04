@@ -9,6 +9,7 @@ import server
 @pytest.fixture(autouse=True)
 def allowed(monkeypatch):
     monkeypatch.setenv('CRAWLER_ALLOWED_HOSTS', 'example.com')
+    monkeypatch.setenv('CRAWLER_LOGIN_URL', 'https://www.example.org/')
 
 @pytest.mark.parametrize('url', ['http://example.com', 'https://localhost', 'https://127.0.0.1', 'https://example.com:444', 'https://u@example.com', 'https://example.com.evil.test'])
 def test_reject_url(url):

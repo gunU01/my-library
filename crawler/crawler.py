@@ -48,11 +48,8 @@ class CrawlError(Exception):
         self.rows = rows or []
 
 
-DEFAULT_ALLOWED_HOSTS = {'www.example.org', 'api.example.org'}
-
-
 def allowed_hosts():
-    return DEFAULT_ALLOWED_HOSTS | {h.strip().lower() for h in os.getenv('CRAWLER_ALLOWED_HOSTS', '').split(',') if h.strip()}
+    return {h.strip().lower() for h in os.getenv('CRAWLER_ALLOWED_HOSTS', '').split(',') if h.strip()}
 
 
 def validate_url(url):
@@ -316,12 +313,14 @@ SESSION_MISSING = '로그인이 필요한 작품입니다(성인 작품 등). �
 SESSION_EXPIRED = '저장된 로그인이 만료되었습니다. crawler 폴더에서 .venv/bin/python login.py 로 다시 로그인한 뒤 서버를 다시 시작하세요.'
 LOGIN_REQUIRED = SESSION_MISSING
 LOGIN_UNSUPPORTED = '로그인이 필요한 페이지입니다. 이 사이트에는 저장된 로그인을 쓰지 않습니다.'
-LOGIN_DOMAIN = 'example.org'
+def login_site():
+    """The domain of the main site, from the sign-in address; empty when it is not set."""
+    return (urlsplit(os.getenv('CRAWLER_LOGIN_URL', '').strip()).hostname or '').removeprefix('www.')
 
 
 def login_domain(host):
-    host = (host or '').lstrip('.').lower()
-    return host == LOGIN_DOMAIN or host.endswith('.' + LOGIN_DOMAIN)
+    site, host = login_site(), (host or '').lstrip('.').lower()
+    return bool(site) and (host == site or host.endswith('.' + site))
 
 
 def private_folder(folder):
@@ -332,12 +331,12 @@ def private_folder(folder):
 
 
 def login_allowed(url):
-    """The saved login is primary's: it is never used for another site."""
+    """The saved login belongs to the main site: it is never used for another site."""
     return login_domain(urlsplit(url).hostname)
 
 
 def saved_login():
-    """The cookies and storage saved by login.py, cut down to primary's own."""
+    """The cookies and storage saved by login.py, cut down to the main site's own."""
     try:
         state = json.loads(SESSION_FILE.read_text(encoding='utf-8'))
         return {'cookies': [c for c in state.get('cookies', []) if login_domain(c.get('domain'))],
@@ -347,7 +346,7 @@ def saved_login():
 
 
 def login_wall(page):
-    """True when the page asks the reader to log in, as primary does for adult works."""
+    """True when the page asks the reader to log in, as the main site does for adult works."""
     try:
         text = page.evaluate('document.body.innerText')
     except PlaywrightError:
@@ -562,7 +561,7 @@ def crawl_rows(url):
         with browser_session(url) as (page, visit, _):
             visit(url, None, deadline)
             adapter = site_of(page)[0]
-            if adapter is not PRIMARY:  # primary keeps this short call as it was: the first screen of the listing
+            if adapter is not PRIMARY:  # the main site keeps this short call as it was: the first screen of the listing
                 load_lazy_episodes(page, deadline)
             episodes = extract_episodes(page)
             if adapter is not PRIMARY:

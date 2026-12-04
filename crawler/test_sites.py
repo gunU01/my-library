@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 import collector
 import crawler
+import login
 import jobs
 from detector import Tie, detect_site
 from engines import DEBUGGER, LOCATOR, EngineError, engine_for
@@ -31,7 +32,8 @@ def novel_pages():
 
 @pytest.fixture(autouse=True)
 def local(monkeypatch):
-    monkeypatch.setenv('CRAWLER_ALLOWED_HOSTS', 'example.com,other.example.net')
+    monkeypatch.setenv('CRAWLER_ALLOWED_HOSTS', 'example.com,other.example.net,www.example.org')
+    monkeypatch.setenv('CRAWLER_LOGIN_URL', 'https://www.example.org/')
     monkeypatch.delenv('CRAWLER_DEBUGGER_HOSTS', raising=False)
     monkeypatch.setattr(crawler, 'REQUEST_DELAY', 0)
     monkeypatch.setattr(crawler, 'SETTLE_SECONDS', 0.3)
@@ -82,9 +84,9 @@ def test_detection_goes_by_signature_share_on_any_host(browser, host, count, nam
 
 def test_two_profiles_with_the_same_share_are_not_guessed(browser):
     page = browser.new_page()
-    primary = ('<div class="book-info"><p class="title">t</p></div><div class="book-chapter-content"><div class="book-episode-box">'
+    main = ('<div class="book-info"><p class="title">t</p></div><div class="book-chapter-content"><div class="book-episode-box">'
              '<div class="episode-list"><div class="episode-items"><a data-cid="1">r</a></div></div></div></div>')
-    serve(page, {NOVEL_URL: (200, primary + ''.join(PARTS.values()))})
+    serve(page, {NOVEL_URL: (200, main + ''.join(PARTS.values()))})
     page.goto(NOVEL_URL)
     with pytest.raises(Tie):
         detect_site(page)
@@ -183,7 +185,7 @@ def test_job_results_give_the_stored_order_also_for_old_databases(tmp_path, monk
     assert answer['items'][0]['order'] == (7 if numbered else 4)
 
 
-def test_only_primary_cookies_are_loaded_from_the_saved_login(tmp_path, monkeypatch):
+def test_only_main_site_cookies_are_loaded_from_the_saved_login(tmp_path, monkeypatch):
     session = tmp_path / 'session.json'
     session.write_text(json.dumps({'cookies': [{'domain': '.example.org', 'name': 'a'}, {'domain': 'example.com', 'name': 'b'},
                                                {'domain': 'notexample.org', 'name': 'c'}],
@@ -239,13 +241,13 @@ def test_the_generic_reader_never_runs_on_a_restricted_page(tmp_path, monkeypatc
     assert result['reason'] in ('blocked', 'discovery_failed') and records(tmp_path) == []
 
 
-PRIMARY_FIXTURE = (Path(__file__).parent / 'fixtures' / 'episode_list.html').read_text(encoding='utf-8')
-PRIMARY_PAGE = PRIMARY_FIXTURE + ('<div class="book-info"><p class="title">Name</p></div><div class="book-summary"><p>about</p></div>')
-PRIMARY_BODY = '<div class="view-scroll"><ol class="text-wrap no-print"><font>outer <font>inner</font></font><font>next</font></ol></div>'
+MAIN_FIXTURE = (Path(__file__).parent / 'fixtures' / 'episode_list.html').read_text(encoding='utf-8')
+MAIN_PAGE = MAIN_FIXTURE + ('<div class="book-info"><p class="title">Name</p></div><div class="book-summary"><p>about</p></div>')
+MAIN_BODY = '<div class="view-scroll"><ol class="text-wrap no-print"><font>outer <font>inner</font></font><font>next</font></ol></div>'
 
 
 @pytest.mark.parametrize('url,html,body', [(NOVEL_URL, NOVEL, viewer('line<br>two<span style="display:none">hidden</span>')),
-                                           (HOST + '/book', PRIMARY_PAGE, PRIMARY_BODY)])
+                                           (HOST + '/book', MAIN_PAGE, MAIN_BODY)])
 def test_both_engines_read_the_same(browser, url, html, body):
     page = browser.new_page()
     results = []
@@ -301,3 +303,24 @@ def test_a_failing_debugger_engine_is_reported_and_not_replaced(tmp_path, monkey
     monkeypatch.setattr(LOCATOR, 'run', lambda *a: pytest.fail('the other engine ran'))
     result = collect(tmp_path, novel_pages())
     assert result['reason'] == 'discovery_failed' and result['error'].startswith('engine_error:')
+
+
+def test_nothing_is_allowed_or_signed_in_without_settings(monkeypatch):
+    monkeypatch.delenv('CRAWLER_ALLOWED_HOSTS', raising=False)
+    monkeypatch.delenv('CRAWLER_LOGIN_URL', raising=False)
+    assert crawler.allowed_hosts() == set()
+    assert not crawler.login_allowed('https://www.example.org/') and not crawler.login_domain('')
+    with pytest.raises(crawler.CrawlError):
+        crawler.validate_url('https://www.example.org/')
+    monkeypatch.setattr(login, 'START', '')
+    with pytest.raises(SystemExit, match='CRAWLER_LOGIN_URL'):
+        login.main()
+
+
+@pytest.mark.parametrize('stored,read', [('older-name', 'primary'), ('novel', 'novel'), (None, None)])
+def test_older_stored_profile_is_the_main_site(tmp_path, stored, read):
+    store = collector.Store(tmp_path / 'job.db')
+    store.bind(NOVEL_URL)
+    store.set_profile(stored)
+    assert store.profile() == read
+

@@ -78,7 +78,7 @@ class Store:
             if 'listing_checked_at' not in {row[1] for row in self.db.execute('PRAGMA table_info(job)')}:
                 self.db.execute('ALTER TABLE job ADD COLUMN listing_checked_at TEXT')
             if 'profile' not in {row[1] for row in self.db.execute('PRAGMA table_info(job)')}:
-                self.db.execute('ALTER TABLE job ADD COLUMN profile TEXT')  # empty in older jobs, which are primary
+                self.db.execute('ALTER TABLE job ADD COLUMN profile TEXT')  # empty in older jobs, which are the main site's
             # One row once the work page was read, even when it had no summary or keywords: it is read only once.
             self.db.execute('''CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL,
                 title TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '[]')''')
@@ -121,7 +121,9 @@ class Store:
 
     def profile(self):
         row = self.db.execute('SELECT profile FROM job').fetchone()
-        return row['profile'] if row else None
+        name = row['profile'] if row else None
+        # A name no adapter has was stored by an older version for the main site.
+        return name if not name or name in crawler.BY_NAME else crawler.PRIMARY.name
 
     def set_profile(self, name):
         with self.db:
@@ -376,7 +378,7 @@ def run_tasks(store, source, limit, stop, wait):
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
                 return 'blocked'
-            # primary asks for a login on single adult works; on other sites a login wall ends the job.
+            # the main site asks for a login on single adult works; on other sites a login wall ends the job.
             if code in RESTRICTIONS or (code == 'login_required' and getattr(source, 'profile', None) not in (None, 'primary')):
                 message = blocked_message(message)
                 store.set_status(task_id, 'BLOCKED', message)
