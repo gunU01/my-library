@@ -23,6 +23,7 @@ class Adapter:
     content_script = '''els => els.map(el => el.innerText.trim()).filter(Boolean)'''
     # work info: field -> (selector, read textContent instead of the rendered text)
     info_selectors = {}
+    cautious = False
 
     def content_path(self, url):
         """True when the address has the shape of an episode page."""
