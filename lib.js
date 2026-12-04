@@ -144,13 +144,27 @@ function mergeWorks(current, incoming, approved = []) {
   return result;
 }
 
+// An id names a file in the repository and a key in merged objects, so these would lose data.
+const isSafeId = id => typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__';
+
 function isBackup(data) {
   const str = v => typeof v === 'string';
-  const notesOk = data?.notes === undefined || (Array.isArray(data.notes) && data.notes.every(n => str(n?.id) && str(n.title) && str(n.body)));
-  return notesOk && data?.app === 'my-library' && Array.isArray(data.works) && data.works.every(w =>
-    str(w?.id) && str(w.title) && Array.isArray(w.episodes) &&
+  const obj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const opt = (v, test) => v === undefined || v === null || test(v);
+  const list = test => v => Array.isArray(v) && v.every(test);
+  const strings = list(str);
+  const noteOk = n => isSafeId(n?.id) && str(n.title) && str(n.body) &&
+    [n.kind, n.parent, n.origin].every(v => opt(v, str)) &&
+    opt(n.image, v => v === '' || (str(v) && v.startsWith('data:image/'))) &&
+    opt(n.fields, v => obj(v) && Object.values(v).every(str)) &&
+    opt(n.keywords, strings) && opt(n.worlds, strings) && opt(n.relations, list(obj)) &&
+    opt(n.parts, list(p => obj(p) && opt(p.blocks, list(b => obj(b) && opt(b.links, Array.isArray))))) &&
+    opt(n.factions, list(f => obj(f) && opt(f.rels, Array.isArray)));
+  const workOk = w => isSafeId(w?.id) && str(w.title) &&
+    [w.author, w.intro, w.keywords, w.platform, w.genre].every(v => opt(v, str)) && opt(w.genres, strings) &&
     (!w.cover || (str(w.cover) && w.cover.startsWith('data:image/'))) &&
-    w.episodes.every(e => str(e?.id) && str(e.title) && str(e.text)));
+    Array.isArray(w.episodes) && w.episodes.every(e => isSafeId(e?.id) && str(e.title) && str(e.text));
+  return data?.app === 'my-library' && (data.notes === undefined || list(noteOk)(data.notes)) && Array.isArray(data.works) && data.works.every(workOk);
 }
 
 // A work can have several genres. `genres` holds them all; `genre` keeps the first for older
@@ -267,4 +281,4 @@ function visit(trail, hash) {
   return { trail: [...trail, hash], move: 'forward' };
 }
 
-if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, readAgo, parseTags, tagKey, searchLibrary };
