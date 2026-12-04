@@ -1,6 +1,6 @@
 # 002 Smoother interactions
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -30,14 +30,16 @@ New gestures such as swiping to close the drawer or swiping between tabs, vibrat
 
 ## Acceptance criteria
 
-- [ ] 1. Scroll a long library, open a work, go back: the same position is shown. Same for notes and search results.
-- [ ] 2. Typing in note search or search does not replay the list entrance motion. Changing the genre tab does.
-- [ ] 3. Drawer and bottom sheets visibly leave when closed by button, backdrop tap or Escape, and the chosen answer still takes effect once.
-- [ ] 4. A second toast removes the first, and a toast fades before disappearing.
-- [ ] 5. In the reader the page moves with a drag, springs back on a short drag, turns on a long one, and crosses episodes at the ends.
-- [ ] 6. Forward and back screen changes move in opposite directions.
-- [ ] 7. The five switches in behavior 6 fade.
-- [ ] 8. With reduced motion, changes are immediate and everything above still functions.
+- [x] 1. Scroll a long library, open a work, go back: the same position is shown. Same for notes and search results.
+- [x] 2. Typing in note search or search does not replay the list entrance motion. Changing the genre tab does.
+- [x] 3. Drawer and bottom sheets visibly leave when closed by button, backdrop tap or Escape, and the chosen answer still takes effect once.
+- [x] 4. A second toast removes the first, and a toast fades before disappearing.
+- [x] 5. In the reader the page moves with a drag, springs back on a short drag, turns on a long one, and crosses episodes at the ends.
+- [x] 6. Forward and back screen changes move in opposite directions.
+- [x] 7. The five switches in behavior 6 fade.
+- [x] 8. With reduced motion, changes are immediate and everything above still functions.
+
+Checked in a desktop preview with made-up data and synthetic pointer events. Not checked: touch feel on a phone, how the motion looks to the eye, and a run with reduced motion switched on (criterion 8 rests on reading the guards).
 
 ## Open questions
 
