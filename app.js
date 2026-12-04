@@ -1229,7 +1229,7 @@ async function mapScreen() {
     g.addEventListener('click', () => { if (!dragged) select(id); });
     g.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(id); } });
   }
-  svg.addEventListener('click', event => { if (!dragged && selected && (event.target === svg || event.target.classList?.contains('mapbox'))) select(selected); });
+  svg.addEventListener('click', event => { if (!dragged && selected && (event.target === svg || event.target.classList?.contains('mapworld'))) select(selected); });
   // The map fills the whole screen. Back, the counts, the zoom buttons and the legend float over it.
   const bar = h('div', { className: 'mapbar' },
     h('div', { className: 'maprow' },
