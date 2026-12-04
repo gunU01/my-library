@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="950" viewBox="200 188 900 950">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="934" viewBox="200 188 900 934">
 <defs>
 <path id="body" d="M296 390C297 350 305 300 322 262C330 244 348 236 362 246C385 262 404 284 420 305C434 301 450 298 465 296C478 268 494 236 510 217C520 204 538 203 550 213C570 232 590 268 603 301C635 285 675 276 720 276C790 277 850 300 895 350C935 393 960 440 973 490C1000 510 1030 545 1050 590C1070 635 1082 680 1082 730C1082 800 1060 841 1015 842C985 842 967 822 967 800C968 775 981 750 981 710C981 660 955 615 925 589C919 612 912 640 905 665C897 705 880 751 840 751C810 751 798 727 798 700C800 675 802 650 800 625C798 590 780 560 750 545C710 528 665 527 633 530C615 548 590 590 578 630C570 665 552 688 523 688C495 688 479 668 479 640C481 605 502 570 512 536C480 538 440 545 410 555C395 575 378 605 365 635C352 668 338 689 312 689C285 689 269 668 270 642C272 600 295 565 314 533C290 515 272 485 272 450C272 425 283 405 291 392Z"/>
 <clipPath id="inside"><use href="#body"/></clipPath>
@@ -11,9 +11,11 @@
 <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity=".34"/></linearGradient>
 </defs>
 <g mask="url(#behind)" fill="none">
+<g transform="translate(0 -16)">
 <path id="ring" d="M268 800C268 650 420 539 601 539C782 539 934 650 934 800C934 975 785 1115 601 1115C417 1115 268 975 268 800Z" stroke="#fff" stroke-opacity=".47" stroke-width="19"/>
 <path d="M277 800C277 663 427 548 601 548S925 663 925 800C925 970 780 1106 601 1106S277 970 277 800Z" stroke="#fff" stroke-opacity=".5" stroke-width="2.5" filter="url(#edge)"/>
 <path d="M259 800C259 637 412 530 601 530S943 637 943 800C943 980 790 1124 601 1124S259 980 259 800Z" stroke="#fff" stroke-opacity=".66" stroke-width="3" filter="url(#edge)"/>
+</g>
 </g>
 <use href="#body" fill="url(#glass)"/>
 <g clip-path="url(#inside)" fill="none" stroke="#fff">
