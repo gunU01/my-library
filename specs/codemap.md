@@ -46,5 +46,5 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `detector.py` | Profile choice by DOM signatures `detect_site` `THRESHOLD` |
 | `adapters/` | Site profiles: shared reading `base.py`, `joara.py`, `novel.py`, unregistered pages `generic.py` (`recognize_generic`) |
 | `engines/` | DOM querying: `locator.py`, `browser_debugger.py` (hosts in `CRAWLER_DEBUGGER_HOSTS` only), choice `engine_for` |
-| `login.py` | Opens a browser for signing in |
+| `login.py` | Opens a browser for signing in `save_login` |
 | `test_*.py` | Tests for the module of the same name; `test_sites.py` covers profiles, detection and engines with `fixtures/` |

@@ -11,6 +11,8 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -27,6 +29,17 @@ def free_port():
         return s.getsockname()[1]
 
 
+def save_login(state):
+    """Replace the session file with one that is owner-only from the moment it exists."""
+    handle, temporary = tempfile.mkstemp(dir=SESSION_FILE.parent, suffix='.tmp')  # created 0o600
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8') as file:
+            json.dump(state, file)
+        os.replace(temporary, SESSION_FILE)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
 def main():
     SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
     port = free_port()
@@ -39,8 +52,7 @@ def main():
             browser = pw.chromium.connect_over_cdp(f'http://127.0.0.1:{port}')
             state = browser.contexts[0].storage_state()
             browser.close()
-        SESSION_FILE.write_text(json.dumps(state), encoding='utf-8')
-        os.chmod(SESSION_FILE, 0o600)
+        save_login(state)
         print('Saved', len(state['cookies']), 'cookies to', SESSION_FILE)
     finally:
         chrome.terminate()

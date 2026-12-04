@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 import pytest
 from fastapi.testclient import TestClient
 import crawler
+import login
 import server
 
 @pytest.fixture(autouse=True)
@@ -63,3 +64,16 @@ def test_csv(tmp_path):
     import csv
     with file.open(encoding='utf-8-sig') as f:
         assert list(csv.DictReader(f))[0]['content'] == 'first\nsecond'
+
+@pytest.mark.parametrize('existing', [False, True])
+def test_saved_login_is_owner_only(tmp_path, monkeypatch, existing):
+    file = tmp_path/'session.json'
+    if existing:
+        file.write_text('{}')
+        file.chmod(0o644)
+    monkeypatch.setattr(login, 'SESSION_FILE', file)
+    monkeypatch.setattr(crawler, 'SESSION_FILE', file)
+    login.save_login({'cookies': [{'domain': '.joara.com', 'name': 'a'}], 'origins': []})
+    assert file.stat().st_mode & 0o777 == 0o600
+    assert crawler.saved_login()['cookies'] == [{'domain': '.joara.com', 'name': 'a'}]
+    assert list(tmp_path.iterdir()) == [file]
