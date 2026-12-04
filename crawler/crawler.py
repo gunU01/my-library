@@ -13,7 +13,7 @@ import time
 from contextlib import contextmanager
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, urldefrag
+from urllib.parse import urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
@@ -25,7 +25,6 @@ from engines import LOCATOR, EngineError, engine_for
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
 EPISODE_LINK_SELECTOR = JOARA.link_selector
-CONTENT_SELECTOR = JOARA.content_selector
 SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or Path(__file__).parent / 'data' / 'session.json')
 HEADLESS = True  # the collection browser never shows a window; CRAWLER_HEADLESS is ignored
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))

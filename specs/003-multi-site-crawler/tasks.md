@@ -7,4 +7,4 @@ One task is one commit.
 - [x] 3. Stored profile and order, saved login limited to `joara` (criteria: 3, 11; verify: `test_sites.py`, `test_jobs.py`)
 - [x] 4. Generic reader (criteria: 6, 9; verify: `test_sites.py`)
 - [x] 5. Debugging-protocol engine (criteria: 9, 10; verify: `test_sites.py`)
-- [ ] 6. Code map, requirements, final check of every criterion (verify: all test files)
+- [x] 6. Code map, requirements, final check of every criterion (verify: all test files)
