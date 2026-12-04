@@ -1,10 +1,16 @@
 """Site profiles, detection and engines, all on made-up local pages."""
+import json
+import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 import collector
 import crawler
+import jobs
 from detector import Tie, detect_site
 from test_collector import browser, fixture_source, records, run, serve  # noqa: F401  (browser is a fixture)
 
@@ -120,3 +126,68 @@ def test_refused_addresses_never_open_a_browser(tmp_path, monkeypatch, url):
 def test_crawl_returns_novel_rows(monkeypatch):
     with fixture_source(novel_pages(), []):
         assert crawler.crawl(NOVEL_URL) == [{'title': t, 'text': f'body {n}'} for n, t in enumerate(['First', 'Second', 'Third'], 1)]
+
+
+def test_novel_order_and_profile_are_stored_for_resuming(tmp_path):
+    collect(tmp_path, novel_pages())
+    assert [r['ord'] for r in records(tmp_path)] == [1, 2, 3]
+    store = collector.Store(tmp_path / 'job.db')
+    assert store.profile() == 'novel'
+    store.db.execute("UPDATE episodes SET status = 'PENDING' WHERE cid = 'e3'")
+    store.db.commit()
+    store.close()
+    requested = []
+    result = collect(tmp_path, novel_pages(), requested=requested)  # the listing is fresh: only the episode is read
+    assert result['completed'] == 3 and requested == [EPISODES[2]]
+
+
+def test_a_database_from_before_this_feature_resumes_and_exports(tmp_path):
+    first, second = HOST + '/viewer?cid=c1&bookCode=B&sortno=1', HOST + '/viewer?cid=c2&bookCode=B&sortno=2'
+    db = sqlite3.connect(tmp_path / 'job.db')
+    db.executescript(f"""
+        CREATE TABLE job (id INTEGER PRIMARY KEY CHECK (id = 1), source_url TEXT NOT NULL, listing_checked_at TEXT);
+        CREATE TABLE info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '[]');
+        CREATE TABLE episodes (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL UNIQUE, href TEXT NOT NULL,
+            cid TEXT NOT NULL, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'PENDING', content TEXT,
+            retry_count INTEGER NOT NULL DEFAULT 0, error TEXT, collected_at TEXT);
+        INSERT INTO job VALUES (1, '{HOST}/book', '{datetime.now(timezone.utc).isoformat()}');
+        INSERT INTO info VALUES (1, '', '', 'n', '[]');
+        INSERT INTO episodes (url, href, cid, title, status, content, collected_at) VALUES ('{first}', 'h', 'c1', 'one', 'COMPLETED', 'kept', 'then');
+        INSERT INTO episodes (url, href, cid, title) VALUES ('{second}', 'h', 'c2', 'two');
+    """)
+    db.close()
+    pages = {second: (200, '<div class="view-scroll"><ol class="text-wrap no-print"><font>new</font></ol></div>')}
+    assert collect(tmp_path, pages, url=HOST + '/book')['completed'] == 2
+    collector.export(tmp_path / 'job.db', jsonl_path=tmp_path / 'out.jsonl')
+    out = [json.loads(line) for line in (tmp_path / 'out.jsonl').read_text(encoding='utf-8').splitlines()]
+    assert [r['content'] for r in out] == ['kept', 'new'] and tuple(out[0]) == collector.EXPORT_FIELDS
+
+
+@pytest.mark.parametrize('numbered', [True, False])
+def test_job_results_give_the_stored_order_also_for_old_databases(tmp_path, monkeypatch, numbered):
+    monkeypatch.setenv('CRAWLER_DATA_DIR', str(tmp_path))
+    url = HOST + '/book'
+    db = sqlite3.connect(jobs.database(url))
+    db.executescript('CREATE TABLE episodes (id INTEGER PRIMARY KEY, url TEXT, title TEXT, content TEXT, status TEXT%s);'
+                     % (', ord INTEGER' if numbered else ''))
+    db.execute('CREATE TABLE info (intro TEXT, keywords TEXT, title TEXT, genres TEXT)')
+    db.execute("INSERT INTO episodes VALUES (1, ?, 't', 'c', 'COMPLETED'%s)" % (', 7' if numbered else ''), (HOST + '/viewer?sortno=4',))
+    db.commit()
+    db.close()
+    app = FastAPI()
+    app.include_router(jobs.router(['http://127.0.0.1:5500']))
+    client = TestClient(app, base_url='http://127.0.0.1', client=('127.0.0.1', 1))
+    answer = client.post('/jobs/results', json={'url': url}, headers={'origin': 'http://127.0.0.1:5500'}).json()
+    assert answer['items'][0]['order'] == (7 if numbered else 4)
+
+
+def test_only_joara_cookies_are_loaded_from_the_saved_login(tmp_path, monkeypatch):
+    session = tmp_path / 'session.json'
+    session.write_text(json.dumps({'cookies': [{'domain': '.joara.com', 'name': 'a'}, {'domain': 'example.com', 'name': 'b'},
+                                               {'domain': 'notjoara.com', 'name': 'c'}],
+                                   'origins': [{'origin': 'https://www.joara.com'}, {'origin': 'https://example.com'}]}))
+    monkeypatch.setattr(crawler, 'SESSION_FILE', session)
+    state = crawler.saved_login()
+    assert [c['name'] for c in state['cookies']] == ['a'] and len(state['origins']) == 1
+    assert not crawler.login_allowed(NOVEL_URL) and crawler.login_allowed('https://www.joara.com/book/1')
