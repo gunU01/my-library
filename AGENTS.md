@@ -7,7 +7,7 @@ Read [specs/constitution.md](specs/constitution.md) before working.
 ## Reading rules (token saving)
 
 - Use [specs/codemap.md](specs/codemap.md) to find the code to change.
-- Never read `app.js`, `style.css` or `crawler/test_collector.py` in full. Search by name and read only that range.
+- Never read `style.css`, `app/note-form.js`, `app/map.js` or `crawler/test_collector.py` in full. Search by name and read only that range.
 - If the plan names the functions to change, read anything else only when needed.
 - Keep each spec and plan under 60 lines.
 - Run only the related test files, with `-q`. When checking the UI, prefer reading text over screenshots.
