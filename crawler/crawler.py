@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
-from adapters import BY_NAME, JOARA
+from adapters import BY_NAME, JOARA, recognize_generic
 from adapters.base import origin
 from detector import Tie, detect_site
 from engines import LOCATOR
@@ -204,7 +204,7 @@ def content_selector(profile=None):
 UNRECOGNIZED = '페이지 구조를 인식하지 못했습니다.'
 
 
-def recognize(page, deadline):
+def recognize(page, address, deadline):
     """Wait until the page matches a profile well enough, and keep the choice on the page."""
     page.crawler_site = None
     engine = site_of(page)[1]
@@ -223,8 +223,30 @@ def recognize(page, deadline):
             log.info('사이트 구조: %s (%s 엔진)', adapter.name, engine.name)
             return adapter
         if time.monotonic() >= end:
-            raise CrawlError('unrecognized_structure', UNRECOGNIZED)
+            return read_unregistered(page, address, deadline)
         page.wait_for_timeout(100)
+
+
+def read_unregistered(page, address, deadline):
+    """The generic reader, only for a page that shows no sign of a restriction."""
+    raise_wall(page)
+    if sign := restriction_signal(page, address):
+        raise access_wall(sign)
+    engine = site_of(page)[1]
+    wait_until_settled(page, 'a[href]', deadline)
+    try:
+        adapter = recognize_generic(page, engine)
+    except PlaywrightError as exc:
+        raise CrawlError('navigation_error', '페이지 구조를 읽지 못했습니다.', transient=True) from exc
+    if adapter is None:
+        raise CrawlError('unrecognized_structure', UNRECOGNIZED)
+    page.crawler_site = adapter
+    log.info('사이트 구조: %s (%s 엔진)', adapter.name, engine.name)
+    return adapter
+
+
+def access_wall(sign):
+    return CrawlError('access_denied', f'인증 요구 또는 접근 제한 페이지로 보입니다. (징후: {sign})')
 
 
 def navigate(page, url, selector, deadline):
@@ -243,7 +265,7 @@ def navigate(page, url, selector, deadline):
     check_status(response.status, response.headers.get('retry-after'))
     validate_url(page.url)
     if selector is None:
-        selector = recognize(page, deadline).link_selector
+        selector = recognize(page, url, deadline).link_selector
     try:
         page.wait_for_selector(selector, state='attached', timeout=remaining())
     except PlaywrightTimeout as exc:
@@ -420,7 +442,12 @@ def oldest_first(episodes):
 
 def extract_content(page):
     adapter, engine = site_of(page)
-    return adapter.content(page, engine)
+    if adapter.cautious:
+        raise_wall(page)
+    text = adapter.content(page, engine)
+    if text is None:
+        raise CrawlError('unrecognized_structure', f'{UNRECOGNIZED} (본문 영역을 하나로 정할 수 없습니다.)')
+    return text
 
 
 @contextmanager
@@ -476,14 +503,13 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                     def visit(address, selector, deadline):
                         denied.clear()
                         restricted.clear()
-                        wall = lambda sign: CrawlError('access_denied', f'인증 요구 또는 접근 제한 페이지로 보입니다. (징후: {sign})')
                         try:
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
                             if exc.code in ('selector_timeout', 'empty_content', 'unrecognized_structure'):
                                 raise_wall(page, exc)
                                 if sign := restriction_signal(page, address):
-                                    raise wall(sign) from exc
+                                    raise access_wall(sign) from exc
                                 if blocked_hosts:
                                     raise CrawlError(exc.code, f'{exc} (허용 목록에 없어 차단한 데이터 호스트: {", ".join(sorted(blocked_hosts))})') from exc
                             raise
@@ -494,7 +520,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                         if site_of(page)[0].redirected(address, page.url):
                             # A redirect away from the viewer is often a captcha or login screen. Only its path is reported.
                             raise_wall(page)
-                            raise wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
+                            raise access_wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
 
                     yield page, visit, verify
                 finally:

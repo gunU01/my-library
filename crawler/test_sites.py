@@ -191,3 +191,48 @@ def test_only_joara_cookies_are_loaded_from_the_saved_login(tmp_path, monkeypatc
     state = crawler.saved_login()
     assert [c['name'] for c in state['cookies']] == ['a'] and len(state['origins']) == 1
     assert not crawler.login_allowed(NOVEL_URL) and crawler.login_allowed('https://www.joara.com/book/1')
+
+
+PLAIN_URL = HOST + '/works/9'
+PLAIN = (Path(__file__).parent / 'fixtures' / 'plain_list.html').read_text(encoding='utf-8')
+PARTS_URLS = [f'{PLAIN_URL}/part/{n}' for n in (1, 2, 3)]
+
+
+def plain_pages(listing=PLAIN, body=lambda n: f'<article>{str(n) * 250}</article>'):
+    return {PLAIN_URL: (200, listing), **{url: (200, body(n)) for n, url in enumerate(PARTS_URLS, 1)}}
+
+
+def test_unregistered_structure_is_read_by_the_generic_reader(tmp_path):
+    assert collect(tmp_path, plain_pages(), url=PLAIN_URL)['reason'] == 'finished'
+    rows = records(tmp_path)
+    assert [(r['url'], r['title'], r['content'], r['ord']) for r in rows] == [
+        (url, f'Part {word}', str(n) * 250, n) for n, (url, word) in enumerate(zip(PARTS_URLS, ['one', 'two', 'three']), 1)]
+    assert collector.Store(tmp_path / 'job.db').profile() == 'generic'
+
+
+@pytest.mark.parametrize('listing', [
+    PLAIN + '<a href="/page/1">1</a><a href="/page/2">2</a><a href="/page/3">3</a>',  # two groups of links
+    PLAIN + '<h1>another title</h1>',
+    '<h1>t</h1><a href="/works/9/part/1">a</a><a href="/works/9/part/2">b</a>',  # too few
+])
+def test_an_ambiguous_page_stores_nothing(tmp_path, listing):
+    requested = []
+    result = collect(tmp_path, plain_pages(listing), url=PLAIN_URL, requested=requested)
+    assert result['reason'] == 'discovery_failed' and result['error'].startswith('unrecognized_structure:')
+    assert records(tmp_path) == [] and requested == [PLAIN_URL]
+
+
+@pytest.mark.parametrize('body', ['<main>short</main>', '<article>%s</article><article>%s</article>' % ('a' * 250, 'b' * 250),
+                                  '<main>%s 자동입력 방지</main>' % ('a' * 250)])
+def test_an_unclear_or_walled_body_is_not_stored(tmp_path, body):
+    requested = []
+    collect(tmp_path, plain_pages(body=lambda n: body), url=PLAIN_URL, requested=requested)
+    assert not any(r['content'] for r in records(tmp_path))
+
+
+@pytest.mark.parametrize('answer', RESTRICTED)
+def test_the_generic_reader_never_runs_on_a_restricted_page(tmp_path, monkeypatch, answer):
+    monkeypatch.setattr(crawler, 'SESSION_FILE', tmp_path / 'none.json')
+    monkeypatch.setattr(crawler, 'recognize_generic', lambda *a: pytest.fail('the generic reader ran'))
+    result = collect(tmp_path, {PLAIN_URL: (answer[0], PLAIN + answer[1])}, url=PLAIN_URL)
+    assert result['reason'] in ('blocked', 'discovery_failed') and records(tmp_path) == []
