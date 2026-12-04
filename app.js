@@ -2435,6 +2435,8 @@ addEventListener('resize', relayout);
 document.fonts.addEventListener('loadingdone', relayout);
 addEventListener('keydown', event => {
   if (!pager || !pager.view.isConnected || document.querySelector('dialog[open], .lock')) return;
+  // The page slider uses the arrows itself, and with a modifier key they belong to the browser.
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest?.('input, textarea, select')) return;
   if (event.key === 'ArrowRight') pager.advance(1);
   else if (event.key === 'ArrowLeft') pager.advance(-1);
 });
