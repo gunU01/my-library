@@ -1732,11 +1732,10 @@ async function noteForm(id) {
     if (keywords.length && NOTE_KEYWORDS[kind]) saved.keywords = keywords;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
-    if (kind === '세계관') {
-      const kept = factions.filter(f => f.name.trim() || f.desc.trim());
-      const alive = new Set(kept.map(f => f.id));
-      if (kept.length) saved.factions = kept.map(f => ({ id: f.id, name: f.name.trim(), desc: f.desc.trim(), rels: f.rels.filter(r => alive.has(r.to)).map(({ to, type }) => ({ to, type })) }));
-    }
+    // Kept under every kind, like plot parts: switching the kind must not throw the text away.
+    const named = factions.filter(f => f.name.trim() || f.desc.trim());
+    const alive = new Set(named.map(f => f.id));
+    if (named.length) saved.factions = named.map(f => ({ id: f.id, name: f.name.trim(), desc: f.desc.trim(), rels: f.rels.filter(r => alive.has(r.to)).map(({ to, type }) => ({ to, type })) }));
     let keptBoth = false;
     await locked(async () => {
       // Another device may have changed this note while it was open here: keep both versions.
