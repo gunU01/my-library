@@ -2063,7 +2063,17 @@ function createPager(view, article, number, episode, moved) {
     show(page + direction);
     return true;
   };
-  return { start, layout: () => layout(), turn, show };
+  // The page follows a sideways drag, and gives only a third of the way past either end.
+  const drag = dx => {
+    const edge = dx > 0 ? page === 0 : page === count - 1;
+    article.classList.remove('turning');
+    article.style.transform = `translateX(${-page * step() + (edge ? dx / 3 : dx)}px)`;
+  };
+  const settle = () => {
+    article.classList.add('turning');
+    show(page);
+  };
+  return { start, layout: () => layout(), turn, show, drag, settle };
 }
 
 function episodeList(work, episode, open) {
@@ -2141,13 +2151,31 @@ function readScreen(work, episode) {
   let down = null;
   let swiped = false;
   const surface = h('div', { className: 'surface' }, view, number);
+  let dragging = false;
+  const release = () => {
+    if (dragging) controller.settle(); // back to its page; a turn then carries on from where the finger left it
+    down = null;
+    dragging = false;
+  };
   surface.onpointerdown = event => { down = { x: event.clientX, y: event.clientY }; swiped = false; };
+  surface.onpointermove = event => {
+    if (!down || still()) return;
+    if (!event.buttons) return release(); // a mouse let go outside the page
+    const dx = event.clientX - down.x;
+    if (!dragging) {
+      if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(event.clientY - down.y) || String(getSelection())) return;
+      dragging = swiped = true; // a drag is never a tap
+    }
+    controller.drag(dx);
+  };
   surface.onpointerup = event => {
     if (!down) return;
     const dx = event.clientX - down.x;
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(event.clientY - down.y)) { swiped = true; tap(dx < 0 ? 1 : -1); }
-    down = null;
+    const far = Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(event.clientY - down.y);
+    release();
+    if (far) { swiped = true; tap(dx < 0 ? 1 : -1); }
   };
+  surface.onpointercancel = release;
   surface.onclick = event => {
     if (swiped || getSelection().toString()) return;
     const box = surface.getBoundingClientRect();
