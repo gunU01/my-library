@@ -161,7 +161,9 @@ function episodeForm(work, episode) {
   const initial = { ...episode, ...draft };
   const title = h('input', { type: 'text', id: 'title', className: 'subtitle', ariaLabel: '소제목', value: initial.title ?? '', placeholder: '소제목을 입력하세요.' });
   const text = h('textarea', { id: 'text', className: 'body', ariaLabel: '본문', value: initial.text ?? '', placeholder: '본문을 입력하거나 붙여넣으세요.' });
-  const keepDraft = () => store(draftKey, { title: title.value, text: text.value });
+  // What this edit started from. A reopened draft keeps its own starting point.
+  const base = episode && (draft ? draft.base : Sync.episodeMark(episode));
+  const keepDraft = () => store(draftKey, { title: title.value, text: text.value, base });
   const count = h('small', { className: 'count' });
   const showCount = () => { count.textContent = `${text.value.length.toLocaleString()}자`; };
   showCount();
@@ -185,8 +187,8 @@ function episodeForm(work, episode) {
       if (episode) {
         const edited = { ...episode, title: name, text: body };
         const current = fresh.episodes.find(e => e.id === episode.id);
-        if (current && !Sync.same(current, episode) && !Sync.same(current, edited)) {
-          // Another device changed this episode while it was open here: keep both versions.
+        if (Sync.changedSince(base, current, edited)) {
+          // Another device changed this episode since this edit was started: keep both versions.
           keptBoth = true;
           savedId = newId();
           fresh.episodes = fresh.episodes.flatMap(e => e === current ? [e, { ...edited, id: savedId, title: `${name} (충돌 사본)` }] : [e]);
