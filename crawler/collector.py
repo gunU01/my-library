@@ -207,6 +207,8 @@ def browser_source(url):
         account = []  # filled once the account is in use
 
         def visit(address, selector):
+            if source.profile:  # known from the listing, also on a page of a reopened browser
+                crawler.use_site(current[0], source.profile)
             try:
                 current[1](address, selector, time.monotonic() + VISIT_TIMEOUT)
             except CrawlError as exc:
@@ -224,8 +226,11 @@ def browser_source(url):
                 visit(address, selector)
 
         class Source:
+            profile = None
+
             def discover(self):
-                visit(url, crawler.EPISODE_LINK_SELECTOR)
+                visit(url, None)
+                self.profile = crawler.profile_of(current[0])
                 crawler.load_lazy_episodes(current[0], time.monotonic() + LISTING_TIMEOUT)
                 found = crawler.oldest_first(crawler.extract_episodes(current[0]))
                 current[2]()
@@ -235,12 +240,13 @@ def browser_source(url):
                 return crawler.extract_book_info(current[0])  # the work page is still open after discover()
 
             def fetch(self, link):
-                visit(link, crawler.CONTENT_SELECTOR)
+                visit(link, crawler.content_selector(self.profile))
                 text = crawler.extract_content(current[0])
                 current[2]()
                 return text
 
-        yield Source()
+        source = Source()
+        yield source
 
 
 def content_problem(text):
@@ -356,7 +362,8 @@ def run_tasks(store, source, limit, stop, wait):
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
                 return 'blocked'
-            if code in RESTRICTIONS:
+            # joara asks for a login on single adult works; on other sites a login wall ends the job.
+            if code in RESTRICTIONS or (code == 'login_required' and getattr(source, 'profile', None) not in (None, 'joara')):
                 message = blocked_message(message)
                 store.set_status(task_id, 'BLOCKED', message)
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
