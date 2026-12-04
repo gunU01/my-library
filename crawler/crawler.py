@@ -1,6 +1,7 @@
 """Sequential, authorized HTTPS episode crawler."""
 import csv
 import ipaddress
+import json
 import logging
 import os
 import select
@@ -286,6 +287,28 @@ LOGIN_WALL_TEXT = ('로그인 후 이용하시기 바랍니다', '로그인을 �
 SESSION_MISSING = '로그인이 필요한 작품입니다(성인 작품 등). 저장된 로그인이 없습니다. crawler 폴더에서 .venv/bin/python login.py 로 로그인한 뒤 서버를 다시 시작하세요.'
 SESSION_EXPIRED = '저장된 로그인이 만료되었습니다. crawler 폴더에서 .venv/bin/python login.py 로 다시 로그인한 뒤 서버를 다시 시작하세요.'
 LOGIN_REQUIRED = SESSION_MISSING
+LOGIN_UNSUPPORTED = '로그인이 필요한 페이지입니다. 이 사이트에는 저장된 로그인을 쓰지 않습니다.'
+LOGIN_DOMAIN = 'example.org'
+
+
+def login_domain(host):
+    host = (host or '').lstrip('.').lower()
+    return host == LOGIN_DOMAIN or host.endswith('.' + LOGIN_DOMAIN)
+
+
+def login_allowed(url):
+    """The saved login is primary's: it is never used for another site."""
+    return login_domain(urlsplit(url).hostname)
+
+
+def saved_login():
+    """The cookies and storage saved by login.py, cut down to primary's own."""
+    try:
+        state = json.loads(SESSION_FILE.read_text(encoding='utf-8'))
+        return {'cookies': [c for c in state.get('cookies', []) if login_domain(c.get('domain'))],
+                'origins': [o for o in state.get('origins', []) if login_domain(urlsplit(o.get('origin', '')).hostname)]}
+    except (OSError, ValueError, AttributeError) as exc:
+        raise CrawlError('session_expired', SESSION_EXPIRED) from exc
 
 
 def login_wall(page):
@@ -412,8 +435,8 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                                          handle_sigint=browser_handles_signals, handle_sigterm=browser_handles_signals)
             try:
                 context_options = {'service_workers': 'block', 'accept_downloads': False}
-                if logged_in and SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
-                    context_options['storage_state'] = str(SESSION_FILE)
+                if logged_in and login_allowed(url) and SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
+                    context_options['storage_state'] = saved_login()
                 user_agent = os.getenv('CRAWLER_USER_AGENT', '').strip()
                 if user_agent:
                     context_options['user_agent'] = user_agent
