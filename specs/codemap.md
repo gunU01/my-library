@@ -45,6 +45,9 @@ Sections are separated by `// ---------- name ----------` comments. The `bulk co
 | `server.py` | FastAPI entry point `crawl_endpoint` |
 | `jobs.py` | Job API and run management `router` `Manager` |
 | `collector.py` | Collection flow and storage `collect` `discover` `run_tasks` `Store` `export` |
-| `crawler.py` | Browser, access checks, text extraction `crawl` `browser_session` `validate_url` `guarded_proxy` `extract_content` `restriction_signal` |
+| `crawler.py` | Browser, access checks, profile choice `crawl` `browser_session` `validate_url` `guarded_proxy` `navigate` `recognize` `read_unregistered` `restriction_signal`, page reading entry points `extract_episodes` `extract_book_info` `extract_content` `oldest_first`, saved login `login_allowed` `saved_login` |
+| `detector.py` | Profile choice by DOM signatures `detect_site` `THRESHOLD` |
+| `adapters/` | Site profiles: shared reading `base.py`, `primary.py`, `novel.py`, unregistered pages `generic.py` (`recognize_generic`) |
+| `engines/` | DOM querying: `locator.py`, `browser_debugger.py` (hosts in `CRAWLER_DEBUGGER_HOSTS` only), choice `engine_for` |
 | `login.py` | Opens a browser for signing in |
-| `test_*.py` | Tests for the module of the same name |
+| `test_*.py` | Tests for the module of the same name; `test_sites.py` covers profiles, detection and engines with `fixtures/` |

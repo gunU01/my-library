@@ -1,6 +1,6 @@
 # 003 Multi-site crawler
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -37,18 +37,18 @@ Unchanged safety rules, applying to every profile and engine:
 
 All checks use local fixtures.
 
-- [ ] 1. Tests that exist today still pass, with changes only to import paths, names or the address used by saved-login tests.
-- [ ] 2. A `primary` fixture yields the same episodes, order, text and work info as before.
-- [ ] 3. A `novel` fixture yields its title, episodes ordered by `data-ep` and the text of each episode.
-- [ ] 4. A fixture with 3 of 4 `novel` signatures is detected as `novel`; with 2 of 4 it is not.
-- [ ] 5. A page with the signatures of one profile is detected the same on any allowed host.
-- [ ] 6. A plain unregistered fixture is collected by the generic reader; an ambiguous one fails with "unrecognized structure" and stores nothing.
-- [ ] 7. Episode links outside the origin, outside the profile's path shape or from another work are ignored; repeated ones are stored once.
-- [ ] 8. A list that adds episodes on scroll is read to the end.
-- [ ] 9. For CAPTCHA, login wall and HTTP 401, 403, 429 and 451 fixtures, collection stops and no other profile or engine runs.
-- [ ] 10. The debugging-protocol engine is never used for an unlisted host, and on a listed host returns the same result as the default engine for both profile fixtures.
-- [ ] 11. A job database made by the current version resumes and exports without loss.
-- [ ] 12. A non-HTTPS address or a host not allowed is refused before the browser opens.
+- [x] 1. Tests that exist today still pass, with changes only to import paths, names or the address used by saved-login tests.
+- [x] 2. A `primary` fixture yields the same episodes, order, text and work info as before.
+- [x] 3. A `novel` fixture yields its title, episodes ordered by `data-ep` and the text of each episode.
+- [x] 4. A fixture with 3 of 4 `novel` signatures is detected as `novel`; with 2 of 4 it is not.
+- [x] 5. A page with the signatures of one profile is detected the same on any allowed host.
+- [x] 6. A plain unregistered fixture is collected by the generic reader; an ambiguous one fails with "unrecognized structure" and stores nothing.
+- [x] 7. Episode links outside the origin, outside the profile's path shape or from another work are ignored; repeated ones are stored once.
+- [x] 8. A list that adds episodes on scroll is read to the end.
+- [x] 9. For CAPTCHA, login wall and HTTP 401, 403, 429 and 451 fixtures, collection stops and no other profile or engine runs.
+- [x] 10. The debugging-protocol engine is never used for an unlisted host, and on a listed host returns the same result as the default engine for both profile fixtures.
+- [x] 11. A job database made by the current version resumes and exports without loss.
+- [x] 12. A non-HTTPS address or a host not allowed is refused before the browser opens.
 
 ## Open questions
 
