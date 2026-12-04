@@ -2,7 +2,7 @@ import logging
 import os
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -29,7 +29,7 @@ class CrawlRequest(BaseModel):
     url: str = Field(min_length=1, max_length=4096)
 
 
-@app.post('/crawl')
+@app.post('/crawl', dependencies=[Depends(jobs.local_only(origins))])
 def crawl_endpoint(body: CrawlRequest):
     if not slot.acquire(blocking=False):
         raise HTTPException(429, detail={'code': 'busy', 'message': '다른 수집 작업이 진행 중입니다.'})

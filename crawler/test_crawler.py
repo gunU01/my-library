@@ -31,13 +31,25 @@ def test_links():
     assert [(e['title'], e['link']) for e in crawler.extract_episodes(page)] == [('one', 'https://example.com' + query(1)), ('two', 'https://example.com' + query(2))]
 
 def test_api():
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url='http://127.0.0.1:8000')
     with patch('server.crawl', return_value=[{'title':'a','text':'b'}]):
         assert client.post('/crawl', json={'url':'https://example.com'}).json() == {'items':[{'title':'a','text':'b'}]}
     with patch('server.crawl', side_effect=crawler.CrawlError('selector_timeout','missing',[{'title':'a','text':'b','link':'https://example.com/1'}])):
         result = client.post('/crawl', json={'url':'https://example.com'}).json()
         assert result['items'] == [{'title':'a','text':'b'}] and result['warning']['code']=='selector_timeout'
     assert client.post('/crawl', json={'url':'https://localhost'}).status_code == 403
+
+@pytest.mark.parametrize('headers', [{'Host': 'rebound.test'}, {'Origin': 'https://other.test'}])
+def test_api_refuses_foreign_callers(headers):
+    client = TestClient(server.app, base_url='http://127.0.0.1:8000')
+    with patch('server.crawl') as crawl:
+        assert client.post('/crawl', json={'url':'https://example.com'}, headers=headers).status_code == 403
+    crawl.assert_not_called()
+
+def test_api_accepts_the_app_origin():
+    client = TestClient(server.app, base_url='http://localhost:8000', headers={'Origin': 'http://127.0.0.1:5500'})
+    with patch('server.crawl', return_value=[]):
+        assert client.post('/crawl', json={'url':'https://example.com'}).json() == {'items': []}
 
 @pytest.mark.parametrize('status', [401,403,429,451])
 def test_denied_status(status):
