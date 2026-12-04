@@ -1737,9 +1737,18 @@ async function noteForm(id) {
       const alive = new Set(kept.map(f => f.id));
       if (kept.length) saved.factions = kept.map(f => ({ id: f.id, name: f.name.trim(), desc: f.desc.trim(), rels: f.rels.filter(r => alive.has(r.to)).map(({ to, type }) => ({ to, type })) }));
     }
-    await locked(() => saveNote(saved));
+    let keptBoth = false;
+    await locked(async () => {
+      // Another device may have changed this note while it was open here: keep both versions.
+      const current = note && await getNote(noteId);
+      const content = n => ({ ...n, pinned: undefined, updated: undefined });
+      keptBoth = Boolean(current) && !Sync.same(content(current), content(note)) && !Sync.same(content(current), content(saved));
+      if (keptBoth) Object.assign(saved, { id: newId(), title: `${saved.title} (충돌 사본)` });
+      await saveNote(saved);
+    });
+    if (keptBoth) alert('수정하는 동안 다른 기기에서도 이 노트가 바뀌었어요. 두 글을 모두 남겼습니다.');
     navigator.storage?.persist?.();
-    return true;
+    return saved.id;
   };
   form.onsubmit = async event => {
     event.preventDefault();
@@ -1782,8 +1791,9 @@ async function noteForm(id) {
     try { await navigator.clipboard.writeText(asText()); toast('텍스트로 복사했습니다.'); } catch { toast('복사하지 못했습니다.'); }
   }, 'plain');
   const duplicate = button('복제', async () => {
-    if (!await persist()) return;
-    const original = await getNote(noteId);
+    const savedId = await persist();
+    if (!savedId) return;
+    const original = await getNote(savedId);
     const copyOf = { ...structuredClone(original), id: newId(), title: (original.title || '제목 없음') + ' (복사본)', updated: Date.now() };
     delete copyOf.pinned;
     await locked(() => saveNote(copyOf));
