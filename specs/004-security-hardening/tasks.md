@@ -2,7 +2,7 @@
 
 One task is one commit.
 
-- [ ] 1. Refuse unsafe ids and wrong field types on restore (acceptance criteria: 1, 2, verify: Node script)
+- [x] 1. Refuse unsafe ids and wrong field types on restore (acceptance criteria: 1, 2, verify: Node script)
 - [ ] 2. Stop sync before writing when a work or note id is unsafe (criterion: 3, verify: fake API in Node)
 - [ ] 3. Narrow `connect-src` and add `form-action` (criterion: 5, verify: browser)
 - [ ] 4. Serve offline files from the app's own cache (criterion: 6, verify: browser)
