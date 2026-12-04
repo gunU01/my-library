@@ -7,4 +7,4 @@ One task is one commit.
 - [x] 3. Narrow `connect-src` and add `form-action` (criterion: 5, verify: browser)
 - [x] 4. Serve offline files from the app's own cache (criterion: 6, verify: browser)
 - [x] 5. Add "disconnect this device" (criterion: 7, verify: browser)
-- [ ] 6. Bump `VERSION` and check every acceptance criterion (criteria: 1-7)
+- [x] 6. Bump `VERSION` and check every acceptance criterion (criteria: 1-7)
