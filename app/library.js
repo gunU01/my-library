@@ -12,6 +12,8 @@ async function openMenu(works) {
   create.append(icon('plus'), '새 작품');
   const sync = syncConfig() ? button('', () => syncNow(), 'menuitem') : null;
   sync?.append(icon('sync'), '지금 동기화');
+  const leaveDevice = sync ? button('이 기기 연결 해제', () => { close(); disconnect(); }, 'menuitem') : null;
+  leaveDevice?.prepend(icon('close'));
   dialog.append(h('div', {},
     h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
     create,
@@ -19,7 +21,8 @@ async function openMenu(works) {
     backupSection(works, notes, close),
     h('details', {}, h('summary', { textContent: '메모 가져오기와 저장 안내' }),
       h('p', { className: 'hint', textContent: '삼성 노트·메모: 안드로이드에서 Chrome으로 이 앱을 설치했다면, 메모 앱의 "공유"에서 "내 서재"를 고르세요. 삼성 노트는 "텍스트 파일" 형식으로 공유합니다. 아이폰 메모는 본문을 복사해 붙여넣으세요.' }),
-      h('p', { className: 'hint', textContent: '글은 이 휴대전화에 저장됩니다. GitHub 동기화를 연결하지 않았다면 앱이나 브라우저 데이터를 지울 때 함께 사라지니, 백업 파일을 다른 곳에도 보관하세요.' }))));
+      h('p', { className: 'hint', textContent: '글은 이 휴대전화에 저장됩니다. GitHub 동기화를 연결하지 않았다면 앱이나 브라우저 데이터를 지울 때 함께 사라지니, 백업 파일을 다른 곳에도 보관하세요.' })),
+    leaveDevice));
   showDialog(dialog);
   showSyncText();
 }
