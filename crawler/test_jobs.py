@@ -141,7 +141,7 @@ def test_blocked_job_reports_the_error_and_needs_unblock(client, monkeypatch):
 def test_unknown_job_is_empty_and_creates_nothing(client, tmp_path):
     status = client.post('/jobs/status', json={'url': URL}).json()
     assert status['discovered'] == 0 and status['reason'] is None
-    assert client.post('/jobs/results', json={'url': URL}).json() == {'items': [], 'next': 0, 'more': False}
+    assert client.post('/jobs/results', json={'url': URL}).json() == {'items': [], 'next': 0, 'more': False, 'info': None}
     assert list(tmp_path.iterdir()) == []
 
 
