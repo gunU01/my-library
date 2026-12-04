@@ -77,3 +77,13 @@ def test_saved_login_is_owner_only(tmp_path, monkeypatch, existing):
     assert file.stat().st_mode & 0o777 == 0o600
     assert crawler.saved_login()['cookies'] == [{'domain': '.example.org', 'name': 'a'}]
     assert list(tmp_path.iterdir()) == [file]
+
+def test_csv_neutralises_formulas(tmp_path):
+    file = tmp_path/'result.csv'
+    texts = ['=1+1', '+1', '-1', '@a', '\ta', '\ra', 'a=1', '', "'a"]
+    crawler.save_csv([{'title':t,'link':'https://example.com/1','text':t} for t in texts], file)
+    import csv
+    with file.open(encoding='utf-8-sig', newline='') as f:
+        rows = list(csv.DictReader(f))
+    expected = ["'=1+1", "'+1", "'-1", "'@a", "'\ta", "'\ra", 'a=1', '', "'a"]
+    assert [r['title'] for r in rows] == [r['content'] for r in rows] == expected

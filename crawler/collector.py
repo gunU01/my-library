@@ -506,7 +506,7 @@ def export(db_path, csv_path=None, jsonl_path=None):
         with replacing(csv_path, newline='', encoding='utf-8-sig') as file:
             writer = csv.DictWriter(file, fieldnames=EXPORT_FIELDS)
             writer.writeheader()
-            writer.writerows(rows)
+            writer.writerows({k: crawler.csv_cell(v) for k, v in r.items()} for r in rows)
     if jsonl_path:
         with replacing(jsonl_path, newline='\n', encoding='utf-8') as file:
             file.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
