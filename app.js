@@ -2566,9 +2566,10 @@ backupInput.onchange = async () => {
   const file = backupInput.files[0];
   backupInput.value = '';
   if (!file) return;
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { /* reported below */ }
+  if (!isBackup(data)) return alert('이 앱의 백업 파일이 아니거나 파일이 손상되었습니다.');
   try {
-    const data = JSON.parse(await file.text());
-    if (!isBackup(data)) throw new Error('not a backup');
     // Ask about revised episodes first; the lock is never held while waiting for an answer.
     const { revisions } = mergeWorks(await allWorks(), data.works);
     let approved = [];
@@ -2603,8 +2604,8 @@ backupInput.onchange = async () => {
       result.reordered && '회차 순서 정리',
     ].filter(Boolean);
     toast(done.length ? `복원했습니다: ${done.join(', ')}` : result.changed.length ? '복원했습니다.' : '새로 복원할 내용이 없습니다.');
-  } catch {
-    alert('이 앱의 백업 파일이 아니거나 파일이 손상되었습니다.');
+  } catch (error) {
+    alert('백업을 복원하지 못했습니다: ' + error.message);
   }
 };
 
