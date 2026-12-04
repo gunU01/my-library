@@ -420,6 +420,7 @@ svg.relmap { display: block; width: 100%; height: 100%; user-select: none; -webk
   li.note:nth-child(8), li.work:nth-child(8) { animation-delay: 0.280s; }
   li.note:nth-child(9), li.work:nth-child(9) { animation-delay: 0.315s; }
   li.note:nth-child(10), li.work:nth-child(10) { animation-delay: 0.350s; }
+  li.note:nth-child(n+11), li.work:nth-child(n+11) { animation-delay: 0.385s; }
   .question, .gauge { animation: rise-in .3s cubic-bezier(.2,.7,.2,1) both; }
   .gauge .bar i { animation: grow .55s cubic-bezier(.2,.7,.2,1) both; }
   dialog.ask::backdrop, dialog.drawer::backdrop { animation: fade-in .22s ease both; }
