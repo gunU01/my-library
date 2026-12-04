@@ -602,7 +602,7 @@ async function libraryScreen() {
   const works = all.filter(w => !genre || genresOf(w).includes(genre))
     .sort((a, b) => readAt(b) - readAt(a) || byTitle(a, b));
   const genreTabs = h('nav', { className: 'genres', ariaLabel: '장르' }, ...['', ...GENRES].map(name => {
-    const tab = button(name || '전체', () => { setSetting({ genre: name }); render(); }, 'genre');
+    const tab = button(name || '전체', () => { setSetting({ genre: name }); tabbed = true; render(); }, 'genre');
     tab.setAttribute('aria-pressed', name === genre);
     return tab;
   }));
@@ -727,7 +727,7 @@ async function notesScreen() {
   const names = new Map(all.map(n => [n.id, n.title]));
   const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
   const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
-    const tab = button(name || '전체', () => { setSetting({ noteKind: name }); render(); }, 'genre');
+    const tab = button(name || '전체', () => { setSetting({ noteKind: name }); tabbed = true; render(); }, 'genre');
     tab.setAttribute('aria-pressed', name === kind);
     return tab;
   }));
@@ -2366,6 +2366,9 @@ let paintedHash = ''; // the screen that is in the page right now
 let trail = [];
 const places = new Map(); // how far each screen was scrolled when it was left
 history.scrollRestoration = 'manual';
+// List items rise in when a screen is entered or its tab changes, not on every redraw.
+let tabbed = false;
+let entered;
 
 const relayout = () => requestAnimationFrame(() => pager?.layout());
 addEventListener('resize', relayout);
@@ -2412,7 +2415,14 @@ async function render() {
     else delete document.documentElement.dataset.turn;
   }
   const place = move === 'back' && ['', 'notes', 'search'].includes(screen) ? places.get(hash) ?? 0 : 0;
+  const enter = tabbed || move === 'forward' || move === 'side';
+  tabbed = false;
   const paint = () => {
+    if (enter || move === 'back') {
+      clearTimeout(entered);
+      app.classList.toggle('entering', enter);
+      if (enter) entered = setTimeout(() => app.classList.remove('entering'), 800);
+    }
     // The reader opens with its menus hidden; a tap in the middle shows them.
     app.classList.toggle('immersed', reader);
     app.replaceChildren(...nodes.filter(Boolean));
