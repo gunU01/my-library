@@ -130,6 +130,17 @@ function syncNow() {
   return syncing;
 }
 
+// Removes the access key from this device. Works, notes and the record of the last sync stay, so
+// that connecting again does not bring back works that were deleted elsewhere.
+async function disconnect() {
+  if (!await ask('이 기기의 접속 키를 지울까요? 작품과 노트는 이 기기에 남고, 다시 연결하려면 암호 문장을 입력해야 해요.', { ok: '연결 해제', danger: true })) return;
+  unlocked = false; // no new sync starts
+  clearTimeout(syncTimer);
+  await syncing; // a running sync finishes first, so it cannot write the status back
+  for (const key of ['sync', 'syncStatus', 'unlocked']) drop(key);
+  location.reload();
+}
+
 addEventListener('online', syncNow);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
 setInterval(() => { if (!document.hidden) syncNow(); }, 60000);

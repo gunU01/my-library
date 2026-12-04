@@ -21,7 +21,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, backup `exportBackup`, TXT and backup input handlers |
 | `lock.js` | `enterApp` `lockScreen` `passphraseScreen` |
 | `router.js` | `render` `relayout` |
-| `sync-ui.js` | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` |
+| `sync-ui.js` | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` `disconnect` |
 | `main.js` | Start `applyUpdate` |
 
 ## Other app files
