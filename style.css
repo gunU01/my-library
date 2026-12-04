@@ -240,6 +240,10 @@ dialog.ask button.listrow.current { color: var(--accent); font-weight: 700; }
 :root[data-turn="next"]::view-transition-new(root) { animation: .26s ease both enter-right; }
 :root[data-turn="prev"]::view-transition-old(root) { animation: .26s ease both leave-right; }
 :root[data-turn="prev"]::view-transition-new(root) { animation: .26s ease both enter-left; }
+:root[data-turn="deeper"]::view-transition-new(root) { animation: .22s ease both enter-deeper; }
+:root[data-turn="out"]::view-transition-new(root) { animation: .22s ease both enter-out; }
+@keyframes enter-deeper { from { opacity: 0; transform: translateX(28px); } }
+@keyframes enter-out { from { opacity: 0; transform: translateX(-28px); } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes fade-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes leave-left { to { transform: translateX(-30%); opacity: 0; } }

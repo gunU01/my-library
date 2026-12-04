@@ -255,4 +255,16 @@ function pageLabel(spread, perView, columns) {
   return first === last ? `${first} / ${columns}` : `${first}-${last} / ${columns}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
+// Which way a screen change goes. A hash already on the trail is a step back (the in-app ‹ links add
+// history entries, so the history direction alone would not tell). The two shelves are both roots.
+const ROOTS = ['#/', '#/notes'];
+function visit(trail, hash) {
+  const from = trail[trail.length - 1];
+  if (hash === from) return { trail, move: 'same' };
+  if (ROOTS.includes(hash)) return { trail: [hash], move: !from || ROOTS.includes(from) ? 'side' : 'back' };
+  const at = trail.indexOf(hash);
+  if (at >= 0) return { trail: trail.slice(0, at + 1), move: 'back' };
+  return { trail: [...trail, hash], move: 'forward' };
+}
+
+if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, readAgo, parseTags, tagKey, searchLibrary };
