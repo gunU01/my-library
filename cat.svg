@@ -11,11 +11,9 @@
 <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity=".34"/></linearGradient>
 </defs>
 <g mask="url(#behind)" fill="none">
-<g transform="translate(0 -16)">
-<path id="ring" d="M268 800C268 650 420 539 601 539C782 539 934 650 934 800C934 975 785 1115 601 1115C417 1115 268 975 268 800Z" stroke="#fff" stroke-opacity=".47" stroke-width="19"/>
-<path d="M277 800C277 663 427 548 601 548S925 663 925 800C925 970 780 1106 601 1106S277 970 277 800Z" stroke="#fff" stroke-opacity=".5" stroke-width="2.5" filter="url(#edge)"/>
-<path d="M259 800C259 637 412 530 601 530S943 637 943 800C943 980 790 1124 601 1124S259 980 259 800Z" stroke="#fff" stroke-opacity=".66" stroke-width="3" filter="url(#edge)"/>
-</g>
+<path id="ring" d="M268 784C268 593 420 529 601 529C782 529 934 593 934 784C934 959 785 1099 601 1099C417 1099 268 959 268 784Z" stroke="#fff" stroke-opacity=".47" stroke-width="19"/>
+<path d="M277 784C277 600 427 538 601 538C775 538 925 600 925 784C925 954 780 1090 601 1090C422 1090 277 954 277 784Z" stroke="#fff" stroke-opacity=".5" stroke-width="2.5" filter="url(#edge)"/>
+<path d="M259 784C259 584 412 520 601 520C790 520 943 584 943 784C943 964 790 1108 601 1108C412 1108 259 964 259 784Z" stroke="#fff" stroke-opacity=".66" stroke-width="3" filter="url(#edge)"/>
 </g>
 <use href="#body" fill="url(#glass)"/>
 <g clip-path="url(#inside)" fill="none" stroke="#fff">
