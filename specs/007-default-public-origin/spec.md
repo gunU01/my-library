@@ -1,6 +1,6 @@
 # 007 Crawler allows the public app by default
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -19,10 +19,10 @@ When the crawler server is started without extra settings, bulk collection from 
 
 ## Acceptance criteria
 
-- [ ] 1. With no origin setting, a preflight for a job route from `https://gunu01.github.io` is accepted.
-- [ ] 2. With no origin setting, a request from any other public origin is still refused.
-- [ ] 3. With `CRAWLER_FRONTEND_ORIGINS` set to a list without the published app, a request from the published app is refused.
-- [ ] 4. The local addresses on ports 8000 and 5500 are accepted as before.
+- [x] 1. With no origin setting, a preflight for a job route from `https://gunu01.github.io` is accepted.
+- [x] 2. With no origin setting, a request from any other public origin is still refused.
+- [x] 3. With `CRAWLER_FRONTEND_ORIGINS` set to a list without the published app, a request from the published app is refused.
+- [x] 4. The local addresses on ports 8000 and 5500 are accepted as before.
 
 ## Open questions
 
