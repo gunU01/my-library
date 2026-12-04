@@ -1,6 +1,6 @@
 # 008 No collection site names in the public repository
 
-Status: Implementing (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -30,13 +30,13 @@ The public repository names the site the crawler was built for, in code, file na
 
 ## Acceptance criteria
 
-- [ ] 1. A search of the files and file names on `main` finds no site name.
-- [ ] 2. A search of every commit and commit message reachable from the remote branches and tags finds no site name.
-- [ ] 3. Pull request titles and bodies contain no site name.
-- [ ] 4. With the variables set, the related tests pass and the allowed hosts are the same as before the change.
-- [ ] 5. With no variables, every address is refused and the sign-in script names the missing variable.
-- [ ] 6. A job and a saved sign-in created before the change are still read.
-- [ ] 7. The published app loads after the force push.
+- [x] 1. A search of the files and file names on `main` finds no site name.
+- [x] 2. A search of every commit and commit message reachable from the remote branches and tags finds no site name.
+- [x] 3. Pull request titles and bodies contain no site name.
+- [x] 4. With the variables set, the related tests pass and the allowed hosts are the same as before the change.
+- [x] 5. With no variables, every address is refused and the sign-in script names the missing variable.
+- [x] 6. A job and a saved sign-in created before the change are still read.
+- [x] 7. The published app loads after the force push.
 
 ## Open questions
 
