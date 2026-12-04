@@ -211,6 +211,12 @@ dialog.drawer:not([open]) { translate: 100% 0; pointer-events: none; }
 dialog.ask:not([open]) { translate: 0 100%; pointer-events: none; }
 dialog.drawer:not([open])::backdrop, dialog.ask:not([open])::backdrop { background: transparent; }
 
+/* the reader's settings fade both ways, a chosen work tab fades in */
+.reading .panel { transition: opacity .18s ease, display .18s allow-discrete; }
+.reading .panel[hidden] { opacity: 0; pointer-events: none; }
+.tabview { transition: opacity .2s ease; }
+@starting-style { .reading .panel, .tabview { opacity: 0; } }
+
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; } }
 
 
