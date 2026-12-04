@@ -395,6 +395,22 @@ def test_export_only_completed_utf8(tmp_path):
     assert '첫' in out_jsonl.read_text(encoding='utf-8')
 
 
+def test_export_neutralises_formulas_in_csv_only(tmp_path):
+    found = episodes(1)
+    found[0]['title'] = '=1+1'
+    run(tmp_path, FakeSource(found, {found[0]['link']: ['- line']}))
+    out_csv, out_jsonl = tmp_path / 'o.csv', tmp_path / 'o.jsonl'
+    collector.export(tmp_path / 'job.db', out_csv, out_jsonl)
+    with out_csv.open(encoding='utf-8-sig', newline='') as file:
+        row = next(csv.DictReader(file))
+    line = json.loads(out_jsonl.read_text(encoding='utf-8'))
+    assert (row['title'], row['content']) == ("'=1+1", "'- line")
+    assert (line['title'], line['content']) == ('=1+1', '- line')
+    stored = collector.read_only(tmp_path / 'job.db')
+    assert tuple(stored.execute('SELECT title, content FROM episodes').fetchone()) == ('=1+1', '- line')
+    stored.close()
+
+
 def test_export_does_not_create_a_missing_database(tmp_path):
     with pytest.raises(ValueError):
         collector.export(tmp_path / 'none.db', tmp_path / 'o.csv', None)

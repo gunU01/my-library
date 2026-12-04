@@ -591,11 +591,16 @@ def crawl(url: str) -> list[dict]:
     return [{'title': r['title'], 'text': r['text']} for r in crawl_rows(url)]
 
 
+def csv_cell(value):
+    """A spreadsheet runs text that starts like a formula; a leading quote keeps it text."""
+    return "'" + value if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r')) else value
+
+
 def save_csv(rows, out):
     with open(out, 'w', newline='', encoding='utf-8-sig') as file:
         writer = csv.DictWriter(file, fieldnames=['title', 'link', 'content'])
         writer.writeheader()
-        writer.writerows({'title': r['title'], 'link': r['link'], 'content': r['text']} for r in rows)
+        writer.writerows({k: csv_cell(v) for k, v in (('title', r['title']), ('link', r['link']), ('content', r['text']))} for r in rows)
 
 
 if __name__ == '__main__':
