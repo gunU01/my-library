@@ -25,7 +25,8 @@ from engines import LOCATOR, EngineError, engine_for
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
 EPISODE_LINK_SELECTOR = PRIMARY.link_selector
-SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or Path(__file__).parent / 'data' / 'session.json')
+DATA_DIR = Path(__file__).parent / 'data'
+SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or DATA_DIR / 'session.json')
 HEADLESS = True  # the collection browser never shows a window; CRAWLER_HEADLESS is ignored
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
 TIMEOUT = 10_000
@@ -323,6 +324,13 @@ def login_domain(host):
     return host == LOGIN_DOMAIN or host.endswith('.' + LOGIN_DOMAIN)
 
 
+def private_folder(folder):
+    """Create a folder only its owner can read. Of the existing ones, only the default data folder is tightened."""
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if folder.resolve() == DATA_DIR.resolve():
+        folder.chmod(0o700)
+
+
 def login_allowed(url):
     """The saved login is primary's: it is never used for another site."""
     return login_domain(urlsplit(url).hostname)
@@ -583,11 +591,16 @@ def crawl(url: str) -> list[dict]:
     return [{'title': r['title'], 'text': r['text']} for r in crawl_rows(url)]
 
 
+def csv_cell(value):
+    """A spreadsheet runs text that starts like a formula; a leading quote keeps it text."""
+    return "'" + value if isinstance(value, str) and value.startswith(('=', '+', '-', '@', '\t', '\r')) else value
+
+
 def save_csv(rows, out):
     with open(out, 'w', newline='', encoding='utf-8-sig') as file:
         writer = csv.DictWriter(file, fieldnames=['title', 'link', 'content'])
         writer.writeheader()
-        writer.writerows({'title': r['title'], 'link': r['link'], 'content': r['text']} for r in rows)
+        writer.writerows({k: csv_cell(v) for k, v in (('title', r['title']), ('link', r['link']), ('content', r['text']))} for r in rows)
 
 
 if __name__ == '__main__':

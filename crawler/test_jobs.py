@@ -141,8 +141,32 @@ def test_blocked_job_reports_the_error_and_needs_unblock(client, monkeypatch):
 def test_unknown_job_is_empty_and_creates_nothing(client, tmp_path):
     status = client.post('/jobs/status', json={'url': URL}).json()
     assert status['discovered'] == 0 and status['reason'] is None
-    assert client.post('/jobs/results', json={'url': URL}).json() == {'items': [], 'next': 0, 'more': False}
+    assert client.post('/jobs/results', json={'url': URL}).json() == {'items': [], 'next': 0, 'more': False, 'info': None}
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize('default', [True, False])
+def test_only_the_default_data_folder_is_tightened(client, tmp_path, monkeypatch, default):
+    folder = tmp_path / 'data'
+    folder.mkdir()
+    folder.chmod(0o755)
+    if default:
+        monkeypatch.delenv('CRAWLER_DATA_DIR')
+        monkeypatch.setattr(crawler, 'DATA_DIR', folder)
+    else:
+        monkeypatch.setenv('CRAWLER_DATA_DIR', str(folder))
+    monkeypatch.setattr(collector, 'browser_source', fake_source(1))
+    start(client)
+    finish(client)
+    assert folder.stat().st_mode & 0o777 == (0o700 if default else 0o755)
+
+
+def test_a_new_custom_data_folder_is_owner_only(client, tmp_path, monkeypatch):
+    monkeypatch.setenv('CRAWLER_DATA_DIR', str(tmp_path / 'new'))
+    monkeypatch.setattr(collector, 'browser_source', fake_source(1))
+    start(client)
+    finish(client)
+    assert (tmp_path / 'new').stat().st_mode & 0o777 == 0o700
 
 
 def test_invalid_requests(client):
