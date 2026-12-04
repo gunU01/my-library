@@ -2362,6 +2362,10 @@ async function shareScreen() {
 
 let renderSeq = 0;
 let shownHash = null;
+let paintedHash = ''; // the screen that is in the page right now
+let trail = [];
+const places = new Map(); // how far each screen was scrolled when it was left
+history.scrollRestoration = 'manual';
 
 const relayout = () => requestAnimationFrame(() => pager?.layout());
 addEventListener('resize', relayout);
@@ -2396,13 +2400,24 @@ async function render() {
   else nodes = await libraryScreen();
 
   if (seq !== renderSeq) return;
-  if (!(screen === 'read' && episode)) { pager = null; delete document.documentElement.dataset.turn; }
   const reader = screen === 'read' && Boolean(episode);
+  if (!reader) pager = null;
+  const hash = location.hash || '#/';
+  const { trail: walked, move } = visit(trail, hash);
+  trail = walked;
+  // Between two episodes of a work, the reader has already chosen which way the page slides.
+  if (move !== 'same' && !(reader && paintedHash.startsWith(`#/read/${workId}/`))) {
+    const turn = paintedHash && { forward: 'deeper', back: 'out' }[move];
+    if (turn) document.documentElement.dataset.turn = turn;
+    else delete document.documentElement.dataset.turn;
+  }
+  const place = move === 'back' && ['', 'notes', 'search'].includes(screen) ? places.get(hash) ?? 0 : 0;
   const paint = () => {
     // The reader opens with its menus hidden; a tap in the middle shows them.
     app.classList.toggle('immersed', reader);
     app.replaceChildren(...nodes.filter(Boolean));
-    scrollTo(0, 0);
+    paintedHash = hash;
+    scrollTo({ top: place, behavior: 'instant' });
     if (screen === 'work') app.querySelector('li.episode.current')?.scrollIntoView({ block: 'center', behavior: 'instant' });
     if (reader) { pager.start(openAt); openAt = null; }
     if (screen === 'search') {
@@ -2428,6 +2443,7 @@ async function render() {
 
 // The old screen is still in the DOM when this fires, so the position is still accurate.
 addEventListener('hashchange', () => {
+  places.set(paintedHash, scrollY);
   document.querySelectorAll('dialog').forEach(d => d.close(''));
   render();
 });

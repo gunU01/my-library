@@ -31,7 +31,7 @@ Sections are separated by `// ---------- name ----------` comments. The `bulk co
 
 | File | Contents |
 | --- | --- |
-| `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `newCollected` `collectedWork`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, page math for the reader |
+| `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `newCollected` `collectedWork`, screen change direction `visit`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, page math for the reader |
 | `sync.js` | Merging `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, GitHub `githubApi` `blobSha` `syncOnce` |
 | `seal.js` | Access key locking `seal` `open` `isStrongPhrase` |
 | `keywords.js` | Keyword data |
