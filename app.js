@@ -2729,7 +2729,7 @@ function syncNow() {
         store('syncStatus', { at: Date.now() });
         // Do not redraw under someone who is reading, typing or answering a question.
         const screen = location.hash.split('/')[1] ?? '';
-        if (result.downloaded && ['', 'work', 'notes'].includes(screen) && !document.querySelector('dialog[open]')) await render();
+        if (result.downloaded && ['', 'work', 'notes'].includes(screen) && !document.querySelector('dialog[open]') && !document.activeElement?.matches('input, textarea, select')) await render();
       } while (syncAgain);
     } catch (error) {
       store('syncStatus', { ...load('syncStatus', {}), error: error.code ?? 'device' });
