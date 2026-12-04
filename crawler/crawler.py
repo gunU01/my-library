@@ -16,19 +16,14 @@ from urllib.parse import urljoin, urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
-EPISODE_SELECTOR = '.book-chapter-content .book-episode-box .episode-list'
-TITLE_SELECTOR = '.book-subtitle'
-LINK_SELECTOR = '.episode-items a[href][data-cid]'
-LINK_TITLE_SELECTOR = '.chapter-tt'
-SUMMARY_SELECTOR = '.book-summary p'
-KEYWORD_SELECTOR = '.keyword .inner a[data-id="book-detail-keyword"]'
-BOOK_TITLE_SELECTOR = '.book-info .title'
-GENRE_SELECTOR = '.book-info .sort .items > span'
-MAX_INTRO_CHARS = 20_000
+from adapters import PRIMARY
+from adapters.base import origin
+from engines import LOCATOR
+
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
-EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
-CONTENT_SELECTOR = '.view-scroll ol.text-wrap.no-print font'
+EPISODE_LINK_SELECTOR = PRIMARY.link_selector
+CONTENT_SELECTOR = PRIMARY.content_selector
 SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or Path(__file__).parent / 'data' / 'session.json')
 HEADLESS = True  # the collection browser never shows a window; CRAWLER_HEADLESS is ignored
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
@@ -163,11 +158,6 @@ def guarded_proxy():
             thread.join()
 
 
-def origin(url):
-    p = urlsplit(url)
-    return p.scheme, p.hostname, p.port or 443
-
-
 def parse_retry_after(value, now=None):
     """Seconds from a Retry-After header (a number or an HTTP date), or None when it is absent or unreadable."""
     value = (value or '').strip()
@@ -189,6 +179,12 @@ def check_status(status, retry_after=None):
         raise CrawlError('http_error', f'HTTP {status}', transient=status in TRANSIENT_STATUSES, retry_after=wait)
 
 
+def site_of(page):
+    """The profile and engine chosen for this page; a page without them is read as primary with the locator engine."""
+    chosen = getattr(page, '__dict__', {})
+    return chosen.get('crawler_site') or PRIMARY, chosen.get('crawler_engine') or LOCATOR
+
+
 def navigate(page, url, selector, deadline):
     validate_url(url)
     remaining = lambda: max(1, min(TIMEOUT, int((deadline - time.monotonic()) * 1000)))
@@ -207,15 +203,17 @@ def navigate(page, url, selector, deadline):
         page.wait_for_selector(selector, state='attached', timeout=remaining())
     except PlaywrightTimeout as exc:
         raise CrawlError('selector_timeout', f'대상 요소를 찾지 못했습니다: {selector}') from exc
+    adapter, _ = site_of(page)
     try:
-        page.wait_for_function('''({selector, links}) => Array.from(document.querySelectorAll(selector)).some(el => {
+        page.wait_for_function('''({selector, links, pattern, keys}) => Array.from(document.querySelectorAll(selector)).some(el => {
  if (!links) return !!el.innerText?.trim();
  const href = el.getAttribute('href')?.trim();
  if (!href || href.startsWith('#')) return false;
  try { const url = new URL(href, location.href);
-  return url.origin === location.origin && url.pathname === '/viewer' && ['cid','bookCode','sortno'].every(key => !!url.searchParams.get(key));
+  return url.origin === location.origin && new RegExp(pattern).test(url.pathname) && keys.every(key => !!url.searchParams.get(key));
  } catch { return false; } })''',
-                               arg={'selector': selector, 'links': selector != CONTENT_SELECTOR}, timeout=remaining())
+                               arg={'selector': selector, 'links': selector != adapter.content_selector,
+                                    'pattern': adapter.link_pattern, 'keys': list(adapter.link_keys)}, timeout=remaining())
     except PlaywrightTimeout as exc:
         raise CrawlError('empty_content', '대상 요소는 있지만 유효한 링크 또는 본문이 없습니다.') from exc
     wait_until_settled(page, selector, deadline)
@@ -309,7 +307,8 @@ def restriction_signal(page, address):
 
 def load_lazy_episodes(page, deadline):
     """Scroll the listing until no more episode links appear (seen on the real page: 25 per scroll)."""
-    links = page.locator(EPISODE_LINK_SELECTOR)
+    selector = site_of(page)[0].link_selector
+    links = page.locator(selector)
     try:
         for _ in range(MAX_SCROLLS):
             if time.monotonic() >= deadline:
@@ -321,61 +320,21 @@ def load_lazy_episodes(page, deadline):
                 page.wait_for_timeout(100)
             if links.count() <= count:
                 return
-            wait_until_settled(page, EPISODE_LINK_SELECTOR, deadline)
+            wait_until_settled(page, selector, deadline)
         log.warning('스크롤 한도 %d회에 도달했습니다. 목록이 더 있을 수 있습니다.', MAX_SCROLLS)
     except PlaywrightError as exc:
         raise CrawlError('navigation_error', '회차 목록을 불러오는 중 오류가 났습니다.', transient=True) from exc
 
 
 def extract_episodes(page):
-    data = page.locator(EPISODE_LINK_SELECTOR).evaluate_all(
-        '''(anchors, [titleSelector, linkTitleSelector]) => anchors.map(anchor => {
-            const episode = anchor.closest('.episode-list');
-            // Search outward while the box holds only this link, so titles are not shared.
-            let box = anchor;
-            while (box !== episode && !box.querySelector(titleSelector)
-                    && box.parentElement?.querySelectorAll('a[data-cid]').length === 1) box = box.parentElement;
-            const title = box.querySelector(titleSelector);
-            const own = anchor.querySelector(linkTitleSelector);
-            return { title: title?.textContent?.trim() || own?.textContent?.trim() || anchor.textContent?.trim() || '',
-                link: anchor.getAttribute('href'), cid: anchor.getAttribute('data-cid') };
-        })''', [TITLE_SELECTOR, LINK_TITLE_SELECTOR])
-    seen, episodes = set(), []
-    for row in data:
-        href = (row.get('link') or '').strip()
-        if not href or href.startswith('#') or not (row.get('cid') or '').strip():
-            continue
-        try:
-            link = urldefrag(urljoin(page.url, href))[0]
-            parsed = urlsplit(link)
-            if origin(link) != origin(page.url) or parsed.path != '/viewer':
-                continue
-            validate_url(link)
-            # Inspect parameter names without decoding or rewriting the original CID.
-            keys = {part.partition('=')[0] for part in parsed.query.split('&') if part.partition('=')[1] and part.partition('=')[2]}
-            if not {'cid', 'bookCode', 'sortno'}.issubset(keys):
-                continue
-            if link == urldefrag(page.url)[0] or link in seen:
-                continue
-        except (ValueError, CrawlError):
-            continue
-        seen.add(link)
-        episodes.append({'title': row['title'], 'link': link, 'href': row['link'], 'cid': row['cid']})
-        log.debug('회차 발견: %s', row['title'])
-    log.info('DOM 링크 %d개 / 유효 회차 %d개', len(data), len(episodes))
-    return episodes
+    adapter, engine = site_of(page)
+    return adapter.episodes(page, engine, validate_url)
 
 
 def extract_book_info(page):
     """The work's summary, keywords, title and genres from its page. Whatever the page lacks is empty."""
-    data = page.evaluate('''([summary, keyword, title, genre]) => {
-        const texts = (selector, own) => Array.from(document.querySelectorAll(selector), el => (own ? el.textContent : el.innerText || el.textContent || '').trim()).filter(Boolean);
-        return { intro: texts(summary).join('\\n'), keywords: texts(keyword, true), title: texts(title, true)[0] || '', genres: texts(genre, true) };
-    }''', [SUMMARY_SELECTOR, KEYWORD_SELECTOR, BOOK_TITLE_SELECTOR, GENRE_SELECTOR])
-    squash = lambda text: ' '.join(text.split())
-    keywords = list(dict.fromkeys(squash(k) for k in data['keywords'] if k.strip()))
-    genres = list(dict.fromkeys(squash(g)[:30] for g in data['genres'] if g.strip()))[:10]
-    return {'intro': data['intro'][:MAX_INTRO_CHARS], 'keywords': ', '.join(keywords), 'title': squash(data['title'])[:300], 'genres': genres}
+    adapter, engine = site_of(page)
+    return adapter.info(page, engine)
 
 
 def oldest_first(episodes):
@@ -390,8 +349,8 @@ def oldest_first(episodes):
 
 
 def extract_content(page):
-    parts = page.locator(CONTENT_SELECTOR).evaluate_all('''els => els.filter(el => !el.parentElement.closest('font')).map(el => el.innerText.trim()).filter(Boolean)''')
-    return '\n'.join(parts)
+    adapter, engine = site_of(page)
+    return adapter.content(page, engine)
 
 
 @contextmanager
@@ -462,7 +421,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             verify()
                         if origin(page.url) != origin(url):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
-                        if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
+                        if site_of(page)[0].redirected(address, page.url):
                             # A redirect away from the viewer is often a captcha or login screen. Only its path is reported.
                             raise_wall(page)
                             raise wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
