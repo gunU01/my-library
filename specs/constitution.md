@@ -7,6 +7,7 @@ Every spec and plan follows these rules. To change a rule, edit this document an
 - Never silently throw away written text. When neither side can be chosen, as in a sync conflict, keep both.
 - Existing IndexedDB data, backup files and files in the private repository must stay readable in new versions.
 - Real work and note data lives only in the browser's IndexedDB and the private repository. This repository is public, so never put genre, work or character names in code, specs, examples, tests or commit messages. Use made-up placeholders when an example is needed.
+- No collection site is named in this repository: hosts and sign-in addresses come from local environment variables, and examples use `example.com` or `example.org`.
 
 ## Security
 
