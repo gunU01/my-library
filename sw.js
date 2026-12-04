@@ -10,8 +10,11 @@ const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'keywords.js', 'sync.j
 async function install() {
   const cache = await caches.open(VERSION);
   const wanted = [];
+  // Only this app's earlier caches: other pages on the same origin keep caches too.
+  const earlier = (await caches.keys()).filter(k => k.startsWith('my-library-'));
   for (const file of FILES) {
-    const kept = file.startsWith('fonts/') && await caches.match(file);
+    let kept;
+    if (file.startsWith('fonts/')) for (const cacheName of earlier) kept ||= await caches.match(file, { cacheName });
     if (kept) await cache.put(file, kept);
     else wanted.push(new Request(file, { cache: 'reload' }));
   }
@@ -48,5 +51,5 @@ self.addEventListener('fetch', event => {
   }
   // Requests to GitHub carry the access key and must never be answered from the cache.
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== location.origin) return;
-  event.respondWith(caches.match(event.request, { ignoreSearch: true }).then(hit => hit || fetch(event.request)));
+  event.respondWith(caches.match(event.request, { ignoreSearch: true, cacheName: VERSION }).then(hit => hit || fetch(event.request)));
 });
