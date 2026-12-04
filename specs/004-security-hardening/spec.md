@@ -1,6 +1,6 @@
 # 004 Security hardening
 
-Status: Implementing
+Status: Done
 
 ## Problem
 
@@ -29,13 +29,19 @@ Status: Implementing
 
 ## Acceptance criteria
 
-- [ ] 1. Restoring a backup with an id containing `/` shows the damaged-file message and changes nothing.
-- [ ] 2. Restoring a backup with a number in a work's keywords is refused.
-- [ ] 3. With such a work already stored, two syncs against a fake repository leave it on the device.
-- [ ] 4. A backup exported by the current version restores as before.
-- [ ] 5. A request to another HTTPS origin is blocked, while sync and bulk collection still reach their servers.
-- [ ] 6. A response placed in another cache of the same origin is not served by the app.
-- [ ] 7. After disconnecting, no access key remains in browser storage and all works are still there.
+- [x] 1. Restoring a backup with an id containing `/` shows the damaged-file message and changes nothing.
+- [x] 2. Restoring a backup with a number in a work's keywords is refused.
+- [x] 3. With such a work already stored, two syncs against a fake repository leave it on the device.
+- [x] 4. A backup exported by the current version restores as before.
+- [x] 5. A request to another HTTPS origin is blocked, while sync and bulk collection still reach their servers.
+- [x] 6. A response placed in another cache of the same origin is not served by the app.
+- [x] 7. After disconnecting, no access key remains in browser storage and all works are still there.
+
+## Verification notes
+
+Checked with throwaway Node scripts and headless Chromium on a local server, using made-up data and a
+fake key; requests to other servers were intercepted. Criterion 3 used a fake repository in Node.
+Not checked: real devices, a real private repository, and files already stored in it.
 
 ## Open questions
 
