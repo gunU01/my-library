@@ -77,6 +77,8 @@ class Store:
             self.db.execute('CREATE TABLE IF NOT EXISTS job (id INTEGER PRIMARY KEY CHECK (id = 1), source_url TEXT NOT NULL)')
             if 'listing_checked_at' not in {row[1] for row in self.db.execute('PRAGMA table_info(job)')}:
                 self.db.execute('ALTER TABLE job ADD COLUMN listing_checked_at TEXT')
+            if 'profile' not in {row[1] for row in self.db.execute('PRAGMA table_info(job)')}:
+                self.db.execute('ALTER TABLE job ADD COLUMN profile TEXT')  # empty in older jobs, which are primary
             # One row once the work page was read, even when it had no summary or keywords: it is read only once.
             self.db.execute('''CREATE TABLE IF NOT EXISTS info (id INTEGER PRIMARY KEY CHECK (id = 1), intro TEXT NOT NULL, keywords TEXT NOT NULL,
                 title TEXT NOT NULL DEFAULT '', genres TEXT NOT NULL DEFAULT '[]')''')
@@ -97,6 +99,8 @@ class Store:
                 error TEXT,
                 collected_at TEXT,
                 CHECK (status != 'COMPLETED' OR (length(title) > 0 AND length(content) > 0 AND collected_at IS NOT NULL)))''')
+            if 'ord' not in {row[1] for row in self.db.execute('PRAGMA table_info(episodes)')}:
+                self.db.execute('ALTER TABLE episodes ADD COLUMN ord INTEGER')  # the site's episode number, when it gives one
 
     def bind(self, source_url):
         with self.db:
@@ -115,10 +119,18 @@ class Store:
         with self.db:
             self.db.execute('UPDATE job SET listing_checked_at = ?', (datetime.now(timezone.utc).isoformat(timespec='seconds'),))
 
+    def profile(self):
+        row = self.db.execute('SELECT profile FROM job').fetchone()
+        return row['profile'] if row else None
+
+    def set_profile(self, name):
+        with self.db:
+            self.db.execute('UPDATE job SET profile = ?', (name,))
+
     def add(self, episodes):
         with self.db:
-            self.db.executemany('INSERT OR IGNORE INTO episodes (url, href, cid, title) VALUES (?, ?, ?, ?)',
-                                [(e['link'], e['href'], e['cid'], e['title'].strip()) for e in episodes])
+            self.db.executemany('INSERT OR IGNORE INTO episodes (url, href, cid, title, ord) VALUES (?, ?, ?, ?, ?)',
+                                [(e['link'], e['href'], e['cid'], e['title'].strip(), e.get('order')) for e in episodes])
 
     def recover(self):
         """A RUNNING row means the last process died mid-task; that attempt counts as a retry."""
@@ -207,11 +219,15 @@ def browser_source(url):
         account = []  # filled once the account is in use
 
         def visit(address, selector):
+            if source.profile:  # known from the listing, also on a page of a reopened browser
+                crawler.use_site(current[0], source.profile)
             try:
                 current[1](address, selector, time.monotonic() + VISIT_TIMEOUT)
             except CrawlError as exc:
                 if exc.code != 'login_required':
                     raise
+                if not crawler.login_allowed(url):
+                    raise CrawlError('login_required', crawler.LOGIN_UNSUPPORTED) from exc
                 if account:  # the wall is still there with the account: the login is stale
                     raise CrawlError('session_expired', crawler.SESSION_EXPIRED) from exc
                 # Only a work that asks for a login is opened with the account, and only if one was saved.
@@ -224,8 +240,11 @@ def browser_source(url):
                 visit(address, selector)
 
         class Source:
+            profile = None
+
             def discover(self):
-                visit(url, crawler.EPISODE_LINK_SELECTOR)
+                visit(url, None)
+                self.profile = crawler.profile_of(current[0])
                 crawler.load_lazy_episodes(current[0], time.monotonic() + LISTING_TIMEOUT)
                 found = crawler.oldest_first(crawler.extract_episodes(current[0]))
                 current[2]()
@@ -235,12 +254,13 @@ def browser_source(url):
                 return crawler.extract_book_info(current[0])  # the work page is still open after discover()
 
             def fetch(self, link):
-                visit(link, crawler.CONTENT_SELECTOR)
+                visit(link, crawler.content_selector(self.profile))
                 text = crawler.extract_content(current[0])
                 current[2]()
                 return text
 
-        yield Source()
+        source = Source()
+        yield source
 
 
 def content_problem(text):
@@ -356,7 +376,8 @@ def run_tasks(store, source, limit, stop, wait):
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
                 report(store, limit)
                 return 'blocked'
-            if code in RESTRICTIONS:
+            # primary asks for a login on single adult works; on other sites a login wall ends the job.
+            if code in RESTRICTIONS or (code == 'login_required' and getattr(source, 'profile', None) not in (None, 'primary')):
                 message = blocked_message(message)
                 store.set_status(task_id, 'BLOCKED', message)
                 event('access_restricted', logging.ERROR, id=task_id, error=message)
@@ -426,11 +447,15 @@ def collect(url, db_path, limit, unblock=False, source=browser_source, stop=None
                         reason = 'finished'  # nothing to fetch and nothing to look up: no request at all
                     else:
                         with source(url) as session:
+                            if saved := store.profile():
+                                session.profile = saved
                             found, reason = [], None
                             if not cached:
                                 found, reason, error = discover(session, stop, wait)
                             if found is not None:
                                 if not cached:
+                                    if name := getattr(session, 'profile', None):
+                                        store.set_profile(name)
                                     store.add(found)
                                     store.mark_listing()
                                     event('discovered', in_listing=len(found), **store.counts())
