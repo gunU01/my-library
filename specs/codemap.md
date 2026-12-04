@@ -29,7 +29,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | File | Contents |
 | --- | --- |
 | `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `newCollected` `collectedWork`, screen change direction `visit`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, page math for the reader |
-| `sync.js` | Merging `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, GitHub `githubApi` `blobSha` `syncOnce` |
+| `sync.js` | Merging `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, drafts `episodeMark` `changedSince`, GitHub `githubApi` `blobSha` `syncOnce` |
 | `seal.js` | Access key locking `seal` `open` `isStrongPhrase` |
 | `keywords.js` | Keyword data |
 | `sw.js` | Offline cache, receiving shares `receiveShare` |

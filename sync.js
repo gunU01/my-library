@@ -107,6 +107,13 @@
     return result;
   }
 
+  // A short mark of an episode's title and text, kept with an unsaved draft to know what it was started from.
+  const episodeMark = episode => hash(JSON.stringify([episode.title, episode.text]));
+  // Whether saving `edited` over `current` would throw away a change made since the mark was taken.
+  // Without a mark (a draft left by an older version) that cannot be ruled out.
+  const changedSince = (mark, current, edited) => Boolean(current)
+    && (current.title !== edited.title || current.text !== edited.text) && mark !== episodeMark(current);
+
   // ---------- GitHub ----------
 
   class SyncError extends Error {
@@ -285,7 +292,7 @@
     throw new SyncError('busy');
   }
 
-  const api = { same, mergeEpisodes, mergeLibrary, mergeProgress, mergeNotes, syncOnce, githubApi, SyncError };
+  const api = { same, episodeMark, changedSince, mergeEpisodes, mergeLibrary, mergeProgress, mergeNotes, syncOnce, githubApi, SyncError };
   if (typeof module !== 'undefined') module.exports = api;
   else globalThis.Sync = api;
 })();
