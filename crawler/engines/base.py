@@ -1,3 +1,10 @@
+from playwright.sync_api import Error as PlaywrightError
+
+
+class EngineError(PlaywrightError):
+    """A query engine failed. The same engine may be asked again; another one is never tried instead."""
+
+
 class Engine:
     name = ''
 
