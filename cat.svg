@@ -5,21 +5,31 @@
 <mask id="behind" maskUnits="userSpaceOnUse" x="200" y="188" width="900" height="950"><rect x="200" y="188" width="900" height="950" fill="#fff"/><use href="#body" fill="#000"/></mask>
 <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="11"/></filter>
 <filter id="edge" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.5"/></filter>
+<filter id="haze" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="26"/></filter>
+<linearGradient id="glass" gradientUnits="userSpaceOnUse" x1="0" y1="205" x2="0" y2="842"><stop offset="0" stop-color="#fff" stop-opacity=".48"/><stop offset=".3" stop-color="#fff" stop-opacity=".37"/><stop offset=".62" stop-color="#fff" stop-opacity=".36"/><stop offset="1" stop-color="#fff" stop-opacity=".47"/></linearGradient>
+<linearGradient id="eye" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d2d2d8"/></linearGradient>
+<linearGradient id="shine" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity=".34"/></linearGradient>
 </defs>
 <g mask="url(#behind)" fill="none">
-<path id="ring" d="M268 800C268 650 420 539 601 539C782 539 934 650 934 800C934 975 785 1115 601 1115C417 1115 268 975 268 800Z" stroke="#fff" stroke-opacity=".34" stroke-width="19"/>
-<path d="M277 800C277 663 427 548 601 548S925 663 925 800C925 970 780 1106 601 1106S277 970 277 800Z" stroke="#fff" stroke-opacity=".34" stroke-width="2.5" filter="url(#edge)"/>
-<path d="M259 800C259 637 412 530 601 530S943 637 943 800C943 980 790 1124 601 1124S259 980 259 800Z" stroke="#fff" stroke-opacity=".5" stroke-width="3" filter="url(#edge)"/>
+<path id="ring" d="M268 800C268 650 420 539 601 539C782 539 934 650 934 800C934 975 785 1115 601 1115C417 1115 268 975 268 800Z" stroke="#fff" stroke-opacity=".47" stroke-width="19"/>
+<path d="M277 800C277 663 427 548 601 548S925 663 925 800C925 970 780 1106 601 1106S277 970 277 800Z" stroke="#fff" stroke-opacity=".5" stroke-width="2.5" filter="url(#edge)"/>
+<path d="M259 800C259 637 412 530 601 530S943 637 943 800C943 980 790 1124 601 1124S259 980 259 800Z" stroke="#fff" stroke-opacity=".66" stroke-width="3" filter="url(#edge)"/>
 </g>
-<use href="#body" fill="#fff" fill-opacity=".37"/>
+<use href="#body" fill="url(#glass)"/>
 <g clip-path="url(#inside)" fill="none" stroke="#fff">
-<use href="#body" stroke-width="34" stroke-opacity=".55" filter="url(#soft)"/>
-<use href="#body" stroke-width="9" stroke-opacity=".75" filter="url(#edge)"/>
+<use href="#body" stroke-width="82" stroke-opacity=".24" filter="url(#haze)"/>
+<use href="#body" stroke-width="26" stroke-opacity=".38" filter="url(#soft)"/>
+<use href="#body" stroke-width="6" stroke-opacity=".68" filter="url(#edge)"/>
+<path d="M606 300C636 285 675 276 720 276C790 277 850 300 895 350" stroke-width="30" stroke-opacity=".3" filter="url(#soft)"/>
 </g>
-<ellipse cx="810" cy="330" rx="59" ry="12" transform="rotate(27 810 330)" fill="#fff" fill-opacity=".52" filter="url(#edge)"/>
-<g fill="none" stroke="#f4f4f6">
-<ellipse cx="375" cy="443" rx="47" ry="38" transform="rotate(-14 375 443)" stroke-width="16"/>
-<ellipse cx="531" cy="422" rx="51" ry="40" transform="rotate(-10 531 422)" stroke-width="16"/>
+<ellipse cx="810" cy="330" rx="59" ry="12" transform="rotate(27 810 330)" fill="url(#shine)" filter="url(#edge)"/>
+<g fill="none" stroke="#fff" stroke-opacity=".34" stroke-width="22" filter="url(#soft)">
+<ellipse cx="375" cy="443" rx="47" ry="38" transform="rotate(-14 375 443)"/>
+<ellipse cx="531" cy="422" rx="51" ry="40" transform="rotate(-10 531 422)"/>
+</g>
+<g fill="none" stroke="#f0f0f3">
+<ellipse cx="375" cy="443" rx="47" ry="38" transform="rotate(-14 375 443)" stroke-width="16" stroke="url(#eye)"/>
+<ellipse cx="531" cy="422" rx="51" ry="40" transform="rotate(-10 531 422)" stroke-width="16" stroke="url(#eye)"/>
 <path d="M224 446L268 453M222 483L268 473M236 513L275 495M624 427L658 416M625 446L659 447M621 464L651 476" stroke-width="9" stroke-linecap="round"/>
 </g>
 </svg>
