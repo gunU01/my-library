@@ -1,6 +1,7 @@
 """Sequential, authorized HTTPS episode crawler."""
 import csv
 import ipaddress
+import json
 import logging
 import os
 import select
@@ -12,23 +13,18 @@ import time
 from contextlib import contextmanager
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from urllib.parse import urljoin, urlsplit, urldefrag
+from urllib.parse import urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
-EPISODE_SELECTOR = '.book-chapter-content .book-episode-box .episode-list'
-TITLE_SELECTOR = '.book-subtitle'
-LINK_SELECTOR = '.episode-items a[href][data-cid]'
-LINK_TITLE_SELECTOR = '.chapter-tt'
-SUMMARY_SELECTOR = '.book-summary p'
-KEYWORD_SELECTOR = '.keyword .inner a[data-id="book-detail-keyword"]'
-BOOK_TITLE_SELECTOR = '.book-info .title'
-GENRE_SELECTOR = '.book-info .sort .items > span'
-MAX_INTRO_CHARS = 20_000
+from adapters import BY_NAME, JOARA, recognize_generic
+from adapters.base import origin
+from detector import Tie, detect_site
+from engines import LOCATOR, EngineError, engine_for
+
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
-EPISODE_LINK_SELECTOR = f'{EPISODE_SELECTOR} {LINK_SELECTOR}'
-CONTENT_SELECTOR = '.view-scroll ol.text-wrap.no-print font'
+EPISODE_LINK_SELECTOR = JOARA.link_selector
 SESSION_FILE = Path(os.getenv('CRAWLER_SESSION_FILE') or Path(__file__).parent / 'data' / 'session.json')
 HEADLESS = True  # the collection browser never shows a window; CRAWLER_HEADLESS is ignored
 REQUEST_DELAY = max(2.0, min(10.0, float(os.getenv("CRAWLER_REQUEST_DELAY", "2"))))
@@ -163,11 +159,6 @@ def guarded_proxy():
             thread.join()
 
 
-def origin(url):
-    p = urlsplit(url)
-    return p.scheme, p.hostname, p.port or 443
-
-
 def parse_retry_after(value, now=None):
     """Seconds from a Retry-After header (a number or an HTTP date), or None when it is absent or unreadable."""
     value = (value or '').strip()
@@ -189,7 +180,82 @@ def check_status(status, retry_after=None):
         raise CrawlError('http_error', f'HTTP {status}', transient=status in TRANSIENT_STATUSES, retry_after=wait)
 
 
+def site_of(page):
+    """The profile and engine chosen for this page; a page without them is read as joara with the locator engine."""
+    chosen = getattr(page, '__dict__', {})
+    return chosen.get('crawler_site') or JOARA, chosen.get('crawler_engine') or LOCATOR
+
+
+def profile_of(page):
+    """The name of the profile chosen for this page, or None before one was chosen."""
+    adapter = getattr(page, '__dict__', {}).get('crawler_site')
+    return adapter.name if adapter else None
+
+
+def use_site(page, profile):
+    page.crawler_site = BY_NAME[profile]
+
+
+def content_selector(profile=None):
+    return BY_NAME.get(profile, JOARA).content_selector
+
+
+UNRECOGNIZED = '페이지 구조를 인식하지 못했습니다.'
+
+
+def recognize(page, address, deadline):
+    """Wait until the page matches a profile well enough, and keep the choice on the page."""
+    page.crawler_site = None
+    engine = site_of(page)[1]
+    end = min(deadline, time.monotonic() + TIMEOUT / 1000)
+    while True:
+        try:
+            adapter = detect_site(page, engine)
+        except Tie as exc:
+            raise CrawlError('unrecognized_structure', f'{UNRECOGNIZED} (같은 비율로 일치: {exc})') from exc
+        except PlaywrightError as exc:  # the page is still changing under the query
+            if time.monotonic() >= end:
+                raise unreadable(exc) from exc
+            adapter = None
+        if adapter:
+            page.crawler_site = adapter
+            log.info('사이트 구조: %s (%s 엔진)', adapter.name, engine.name)
+            return adapter
+        if time.monotonic() >= end:
+            return read_unregistered(page, address, deadline)
+        page.wait_for_timeout(100)
+
+
+def read_unregistered(page, address, deadline):
+    """The generic reader, only for a page that shows no sign of a restriction."""
+    raise_wall(page)
+    if sign := restriction_signal(page, address):
+        raise access_wall(sign)
+    engine = site_of(page)[1]
+    wait_until_settled(page, 'a[href]', deadline)
+    try:
+        adapter = recognize_generic(page, engine)
+    except PlaywrightError as exc:
+        raise unreadable(exc) from exc
+    if adapter is None:
+        raise CrawlError('unrecognized_structure', UNRECOGNIZED)
+    page.crawler_site = adapter
+    log.info('사이트 구조: %s (%s 엔진)', adapter.name, engine.name)
+    return adapter
+
+
+def unreadable(exc):
+    if isinstance(exc, EngineError):
+        return CrawlError('engine_error', f'DOM 조회 엔진이 실패했습니다: {exc}')
+    return CrawlError('navigation_error', '페이지 구조를 읽지 못했습니다.', transient=True)
+
+
+def access_wall(sign):
+    return CrawlError('access_denied', f'인증 요구 또는 접근 제한 페이지로 보입니다. (징후: {sign})')
+
+
 def navigate(page, url, selector, deadline):
+    """Open `url` and wait for `selector`. Without a selector the page is a work page whose profile is detected."""
     validate_url(url)
     remaining = lambda: max(1, min(TIMEOUT, int((deadline - time.monotonic()) * 1000)))
     if time.monotonic() + REQUEST_DELAY >= deadline:
@@ -203,19 +269,23 @@ def navigate(page, url, selector, deadline):
         raise CrawlError('navigation_error', '페이지 응답이 없습니다.', transient=True)
     check_status(response.status, response.headers.get('retry-after'))
     validate_url(page.url)
+    if selector is None:
+        selector = recognize(page, url, deadline).link_selector
     try:
         page.wait_for_selector(selector, state='attached', timeout=remaining())
     except PlaywrightTimeout as exc:
         raise CrawlError('selector_timeout', f'대상 요소를 찾지 못했습니다: {selector}') from exc
+    adapter, _ = site_of(page)
     try:
-        page.wait_for_function('''({selector, links}) => Array.from(document.querySelectorAll(selector)).some(el => {
+        page.wait_for_function('''({selector, links, pattern, keys}) => Array.from(document.querySelectorAll(selector)).some(el => {
  if (!links) return !!el.innerText?.trim();
  const href = el.getAttribute('href')?.trim();
  if (!href || href.startsWith('#')) return false;
  try { const url = new URL(href, location.href);
-  return url.origin === location.origin && url.pathname === '/viewer' && ['cid','bookCode','sortno'].every(key => !!url.searchParams.get(key));
+  return url.origin === location.origin && new RegExp(pattern).test(url.pathname) && keys.every(key => !!url.searchParams.get(key));
  } catch { return false; } })''',
-                               arg={'selector': selector, 'links': selector != CONTENT_SELECTOR}, timeout=remaining())
+                               arg={'selector': selector, 'links': selector != adapter.content_selector,
+                                    'pattern': adapter.link_pattern, 'keys': list(adapter.link_keys)}, timeout=remaining())
     except PlaywrightTimeout as exc:
         raise CrawlError('empty_content', '대상 요소는 있지만 유효한 링크 또는 본문이 없습니다.') from exc
     wait_until_settled(page, selector, deadline)
@@ -244,6 +314,28 @@ LOGIN_WALL_TEXT = ('로그인 후 이용하시기 바랍니다', '로그인을 �
 SESSION_MISSING = '로그인이 필요한 작품입니다(성인 작품 등). 저장된 로그인이 없습니다. crawler 폴더에서 .venv/bin/python login.py 로 로그인한 뒤 서버를 다시 시작하세요.'
 SESSION_EXPIRED = '저장된 로그인이 만료되었습니다. crawler 폴더에서 .venv/bin/python login.py 로 다시 로그인한 뒤 서버를 다시 시작하세요.'
 LOGIN_REQUIRED = SESSION_MISSING
+LOGIN_UNSUPPORTED = '로그인이 필요한 페이지입니다. 이 사이트에는 저장된 로그인을 쓰지 않습니다.'
+LOGIN_DOMAIN = 'joara.com'
+
+
+def login_domain(host):
+    host = (host or '').lstrip('.').lower()
+    return host == LOGIN_DOMAIN or host.endswith('.' + LOGIN_DOMAIN)
+
+
+def login_allowed(url):
+    """The saved login is joara's: it is never used for another site."""
+    return login_domain(urlsplit(url).hostname)
+
+
+def saved_login():
+    """The cookies and storage saved by login.py, cut down to joara's own."""
+    try:
+        state = json.loads(SESSION_FILE.read_text(encoding='utf-8'))
+        return {'cookies': [c for c in state.get('cookies', []) if login_domain(c.get('domain'))],
+                'origins': [o for o in state.get('origins', []) if login_domain(urlsplit(o.get('origin', '')).hostname)]}
+    except (OSError, ValueError, AttributeError) as exc:
+        raise CrawlError('session_expired', SESSION_EXPIRED) from exc
 
 
 def login_wall(page):
@@ -309,7 +401,8 @@ def restriction_signal(page, address):
 
 def load_lazy_episodes(page, deadline):
     """Scroll the listing until no more episode links appear (seen on the real page: 25 per scroll)."""
-    links = page.locator(EPISODE_LINK_SELECTOR)
+    selector = site_of(page)[0].link_selector
+    links = page.locator(selector)
     try:
         for _ in range(MAX_SCROLLS):
             if time.monotonic() >= deadline:
@@ -321,65 +414,36 @@ def load_lazy_episodes(page, deadline):
                 page.wait_for_timeout(100)
             if links.count() <= count:
                 return
-            wait_until_settled(page, EPISODE_LINK_SELECTOR, deadline)
+            wait_until_settled(page, selector, deadline)
         log.warning('스크롤 한도 %d회에 도달했습니다. 목록이 더 있을 수 있습니다.', MAX_SCROLLS)
     except PlaywrightError as exc:
         raise CrawlError('navigation_error', '회차 목록을 불러오는 중 오류가 났습니다.', transient=True) from exc
 
 
+def read(call, *args):
+    """Run an adapter's query, naming a failure of the engine."""
+    try:
+        return call(*args)
+    except EngineError as exc:
+        raise unreadable(exc) from exc
+
+
 def extract_episodes(page):
-    data = page.locator(EPISODE_LINK_SELECTOR).evaluate_all(
-        '''(anchors, [titleSelector, linkTitleSelector]) => anchors.map(anchor => {
-            const episode = anchor.closest('.episode-list');
-            // Search outward while the box holds only this link, so titles are not shared.
-            let box = anchor;
-            while (box !== episode && !box.querySelector(titleSelector)
-                    && box.parentElement?.querySelectorAll('a[data-cid]').length === 1) box = box.parentElement;
-            const title = box.querySelector(titleSelector);
-            const own = anchor.querySelector(linkTitleSelector);
-            return { title: title?.textContent?.trim() || own?.textContent?.trim() || anchor.textContent?.trim() || '',
-                link: anchor.getAttribute('href'), cid: anchor.getAttribute('data-cid') };
-        })''', [TITLE_SELECTOR, LINK_TITLE_SELECTOR])
-    seen, episodes = set(), []
-    for row in data:
-        href = (row.get('link') or '').strip()
-        if not href or href.startswith('#') or not (row.get('cid') or '').strip():
-            continue
-        try:
-            link = urldefrag(urljoin(page.url, href))[0]
-            parsed = urlsplit(link)
-            if origin(link) != origin(page.url) or parsed.path != '/viewer':
-                continue
-            validate_url(link)
-            # Inspect parameter names without decoding or rewriting the original CID.
-            keys = {part.partition('=')[0] for part in parsed.query.split('&') if part.partition('=')[1] and part.partition('=')[2]}
-            if not {'cid', 'bookCode', 'sortno'}.issubset(keys):
-                continue
-            if link == urldefrag(page.url)[0] or link in seen:
-                continue
-        except (ValueError, CrawlError):
-            continue
-        seen.add(link)
-        episodes.append({'title': row['title'], 'link': link, 'href': row['link'], 'cid': row['cid']})
-        log.debug('회차 발견: %s', row['title'])
-    log.info('DOM 링크 %d개 / 유효 회차 %d개', len(data), len(episodes))
-    return episodes
+    adapter, engine = site_of(page)
+    return read(adapter.episodes, page, engine, validate_url)
 
 
 def extract_book_info(page):
     """The work's summary, keywords, title and genres from its page. Whatever the page lacks is empty."""
-    data = page.evaluate('''([summary, keyword, title, genre]) => {
-        const texts = (selector, own) => Array.from(document.querySelectorAll(selector), el => (own ? el.textContent : el.innerText || el.textContent || '').trim()).filter(Boolean);
-        return { intro: texts(summary).join('\\n'), keywords: texts(keyword, true), title: texts(title, true)[0] || '', genres: texts(genre, true) };
-    }''', [SUMMARY_SELECTOR, KEYWORD_SELECTOR, BOOK_TITLE_SELECTOR, GENRE_SELECTOR])
-    squash = lambda text: ' '.join(text.split())
-    keywords = list(dict.fromkeys(squash(k) for k in data['keywords'] if k.strip()))
-    genres = list(dict.fromkeys(squash(g)[:30] for g in data['genres'] if g.strip()))[:10]
-    return {'intro': data['intro'][:MAX_INTRO_CHARS], 'keywords': ', '.join(keywords), 'title': squash(data['title'])[:300], 'genres': genres}
+    adapter, engine = site_of(page)
+    return read(adapter.info, page, engine)
 
 
 def oldest_first(episodes):
-    """Reverse a newest-first listing. `sortno` only tells the direction; it is not read as an episode number."""
+    """Sort by the episode number when the profile reads one. Else reverse a newest-first listing: `sortno` only
+    tells the direction; it is not read as an episode number."""
+    if episodes and all(e.get('order') is not None for e in episodes):
+        return sorted(episodes, key=lambda e: e['order'])
     def sort_value(episode):
         return int(dict(part.partition('=')[::2] for part in urlsplit(episode['link']).query.split('&'))['sortno'])
     try:
@@ -390,8 +454,13 @@ def oldest_first(episodes):
 
 
 def extract_content(page):
-    parts = page.locator(CONTENT_SELECTOR).evaluate_all('''els => els.filter(el => !el.parentElement.closest('font')).map(el => el.innerText.trim()).filter(Boolean)''')
-    return '\n'.join(parts)
+    adapter, engine = site_of(page)
+    if adapter.cautious:
+        raise_wall(page)
+    text = read(adapter.content, page, engine)
+    if text is None:
+        raise CrawlError('unrecognized_structure', f'{UNRECOGNIZED} (본문 영역을 하나로 정할 수 없습니다.)')
+    return text
 
 
 @contextmanager
@@ -406,8 +475,8 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                                          handle_sigint=browser_handles_signals, handle_sigterm=browser_handles_signals)
             try:
                 context_options = {'service_workers': 'block', 'accept_downloads': False}
-                if logged_in and SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
-                    context_options['storage_state'] = str(SESSION_FILE)
+                if logged_in and login_allowed(url) and SESSION_FILE.is_file():  # Cookies saved by login.py, so adult works open as for the logged-in reader.
+                    context_options['storage_state'] = saved_login()
                 user_agent = os.getenv('CRAWLER_USER_AGENT', '').strip()
                 if user_agent:
                     context_options['user_agent'] = user_agent
@@ -435,6 +504,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                     context.route('**/*', guard)
                     context.route_web_socket('**/*', lambda ws: ws.close())
                     page = context.new_page()
+                    page.crawler_engine = engine_for(urlsplit(url).hostname, allowed_hosts())  # settled before any visit
                     restricted = []
                     page.on('response', lambda r: restricted.append((r.status, r.headers.get('retry-after'))) if r.status in (401, 403, 429, 451) and r.request.resource_type in ('document', 'xhr', 'fetch') else None)
 
@@ -447,14 +517,13 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                     def visit(address, selector, deadline):
                         denied.clear()
                         restricted.clear()
-                        wall = lambda sign: CrawlError('access_denied', f'인증 요구 또는 접근 제한 페이지로 보입니다. (징후: {sign})')
                         try:
                             navigate(page, address, selector, deadline)
                         except CrawlError as exc:
-                            if exc.code in ('selector_timeout', 'empty_content'):
+                            if exc.code in ('selector_timeout', 'empty_content', 'unrecognized_structure'):
                                 raise_wall(page, exc)
                                 if sign := restriction_signal(page, address):
-                                    raise wall(sign) from exc
+                                    raise access_wall(sign) from exc
                                 if blocked_hosts:
                                     raise CrawlError(exc.code, f'{exc} (허용 목록에 없어 차단한 데이터 호스트: {", ".join(sorted(blocked_hosts))})') from exc
                             raise
@@ -462,10 +531,10 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             verify()
                         if origin(page.url) != origin(url):
                             raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
-                        if urlsplit(address).path == '/viewer' and urlsplit(page.url).path != '/viewer':
+                        if site_of(page)[0].redirected(address, page.url):
                             # A redirect away from the viewer is often a captcha or login screen. Only its path is reported.
                             raise_wall(page)
-                            raise wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
+                            raise access_wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
 
                     yield page, visit, verify
                 finally:
@@ -483,13 +552,18 @@ def crawl_rows(url):
     deadline = time.monotonic() + OPERATION_TIMEOUT
     try:
         with browser_session(url) as (page, visit, _):
-            visit(url, EPISODE_LINK_SELECTOR, deadline)
+            visit(url, None, deadline)
+            adapter = site_of(page)[0]
+            if adapter is not JOARA:  # joara keeps this short call as it was: the first screen of the listing
+                load_lazy_episodes(page, deadline)
             episodes = extract_episodes(page)
+            if adapter is not JOARA:
+                episodes = oldest_first(episodes)
             if not episodes:
                 raise CrawlError('empty_content', '허용된 회차 링크가 없습니다.')
             total = min(len(episodes), MAX_PAGES)
             for index, episode in enumerate(episodes[:total], 1):
-                visit(episode['link'], CONTENT_SELECTOR, deadline)
+                visit(episode['link'], adapter.content_selector, deadline)
                 text = extract_content(page)
                 if not text:
                     raise CrawlError('empty_content', '회차 본문이 비어 있습니다.')

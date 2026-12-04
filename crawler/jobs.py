@@ -163,7 +163,7 @@ def router(allowed_origins):
     @routes.post('/results')
     def results(body: Results):
         url = checked(body.url)
-        rows = query(url, "SELECT id, url, title, content FROM episodes WHERE status = 'COMPLETED' AND id > ? "
+        rows = query(url, "SELECT * FROM episodes WHERE status = 'COMPLETED' AND id > ? "
                           'ORDER BY id LIMIT ?', (body.after, PAGE_ITEMS + 1))
         items, size, last = [], 0, body.after
         for row in rows[:PAGE_ITEMS]:
@@ -173,7 +173,9 @@ def router(allowed_origins):
             last = row['id']
             # `key` identifies the episode in the app without handing over a URL that may carry a token.
             # `order` is the listing position. Row ids are not: a rediscovered episode gets a new, higher one.
-            items.append({'key': hashlib.sha256(row['url'].encode()).hexdigest()[:24], 'order': listing_order(row['url']),
+            number = row['ord'] if 'ord' in row.keys() else None  # a database from before the column
+            items.append({'key': hashlib.sha256(row['url'].encode()).hexdigest()[:24],
+                          'order': listing_order(row['url']) if number is None else number,
                           'title': row['title'], 'text': row['content']})
         found = query(url, 'SELECT intro, keywords, title, genres FROM info')
         info = ({'intro': found[0]['intro'], 'keywords': found[0]['keywords'], 'title': found[0]['title'],
