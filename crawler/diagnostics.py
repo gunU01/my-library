@@ -1,6 +1,7 @@
 """Record which request a site, the allowed host list or the checking proxy refused.
 
 Entries stay in the local log. Query values, unlisted headers and token-like text are masked."""
+import ipaddress
 import json
 import logging
 import re
@@ -40,10 +41,25 @@ def safe_headers(headers):
             for name, value in ((name.lower(), value) for name, value in headers.items())}
 
 
+def mask_addresses(text):
+    """Block pages often print the reader's own IP address."""
+    def ipv6(match):
+        found = match.group().rstrip('.')
+        try:
+            ipaddress.IPv6Address(found)
+        except ValueError:
+            return match.group()
+        return MASK + match.group()[len(found):]
+
+    text = re.sub(r'[\w.+-]+@[\w-]+(\.[\w-]+)+', MASK, text)
+    text = re.sub(r'(?<![\w:.])(?=[0-9A-Fa-f]*:[0-9A-Fa-f]*:)[0-9A-Fa-f:.]+(?!\w)', ipv6, text)
+    return re.sub(r'(?<![\d.])(\d{1,3}\.){3}\d{1,3}(?!\.?\d)', MASK, text)
+
+
 def body_preview(content_type, text):
     if not re.match(r'text/|application/([\w.+-]*\+)?(json|xml|javascript)', (content_type or '').lower()):
         return UNAVAILABLE
-    text = text[:20_000]
+    text = mask_addresses(text[:20_000])
     text = re.sub(r'''([?&][^=&\s"'<>]+=)[^&\s"'<>]+''', rf'\1{MASK}', text)
     text = re.sub(r'''(?i)((?:token|passw|secret|session|auth|cookie|key|sid)[\w-]*["']?\s*[:=]\s*["']?)[^"'\s,;&<>}]+''', rf'\1{MASK}', text)
     text = re.sub(r'[A-Za-z0-9+/_=.%-]{24,}', MASK, text)
