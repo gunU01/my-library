@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 import collector
+import crawler
 from crawler import CrawlError, validate_url
 
 LOCAL_HOSTS = ('127.0.0.1', 'localhost')
@@ -26,7 +27,7 @@ collector.log.propagate = False
 
 
 def database(url):
-    folder = Path(os.getenv('CRAWLER_DATA_DIR') or Path(__file__).parent / 'data')
+    folder = Path(os.getenv('CRAWLER_DATA_DIR') or crawler.DATA_DIR)
     return folder / f'{hashlib.sha256(url.encode()).hexdigest()[:32]}.db'
 
 
@@ -70,7 +71,7 @@ class Manager:
             return False
         try:
             path = database(url)
-            path.parent.mkdir(parents=True, exist_ok=True)
+            crawler.private_folder(path.parent)
             self.url, self.limit, self.reason, self.error = url, limit, None, None
             self.stop = threading.Event()
             self.thread = threading.Thread(target=self.work, args=(url, path, limit, unblock, self.stop), daemon=True)

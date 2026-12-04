@@ -3,6 +3,7 @@ from unittest.mock import Mock, patch
 import pytest
 from fastapi.testclient import TestClient
 import crawler
+import login
 import server
 
 @pytest.fixture(autouse=True)
@@ -31,13 +32,25 @@ def test_links():
     assert [(e['title'], e['link']) for e in crawler.extract_episodes(page)] == [('one', 'https://example.com' + query(1)), ('two', 'https://example.com' + query(2))]
 
 def test_api():
-    client = TestClient(server.app)
+    client = TestClient(server.app, base_url='http://127.0.0.1:8000')
     with patch('server.crawl', return_value=[{'title':'a','text':'b'}]):
         assert client.post('/crawl', json={'url':'https://example.com'}).json() == {'items':[{'title':'a','text':'b'}]}
     with patch('server.crawl', side_effect=crawler.CrawlError('selector_timeout','missing',[{'title':'a','text':'b','link':'https://example.com/1'}])):
         result = client.post('/crawl', json={'url':'https://example.com'}).json()
         assert result['items'] == [{'title':'a','text':'b'}] and result['warning']['code']=='selector_timeout'
     assert client.post('/crawl', json={'url':'https://localhost'}).status_code == 403
+
+@pytest.mark.parametrize('headers', [{'Host': 'rebound.test'}, {'Origin': 'https://other.test'}])
+def test_api_refuses_foreign_callers(headers):
+    client = TestClient(server.app, base_url='http://127.0.0.1:8000')
+    with patch('server.crawl') as crawl:
+        assert client.post('/crawl', json={'url':'https://example.com'}, headers=headers).status_code == 403
+    crawl.assert_not_called()
+
+def test_api_accepts_the_app_origin():
+    client = TestClient(server.app, base_url='http://localhost:8000', headers={'Origin': 'http://127.0.0.1:5500'})
+    with patch('server.crawl', return_value=[]):
+        assert client.post('/crawl', json={'url':'https://example.com'}).json() == {'items': []}
 
 @pytest.mark.parametrize('status', [401,403,429,451])
 def test_denied_status(status):
@@ -51,3 +64,26 @@ def test_csv(tmp_path):
     import csv
     with file.open(encoding='utf-8-sig') as f:
         assert list(csv.DictReader(f))[0]['content'] == 'first\nsecond'
+
+@pytest.mark.parametrize('existing', [False, True])
+def test_saved_login_is_owner_only(tmp_path, monkeypatch, existing):
+    file = tmp_path/'session.json'
+    if existing:
+        file.write_text('{}')
+        file.chmod(0o644)
+    monkeypatch.setattr(login, 'SESSION_FILE', file)
+    monkeypatch.setattr(crawler, 'SESSION_FILE', file)
+    login.save_login({'cookies': [{'domain': '.example.org', 'name': 'a'}], 'origins': []})
+    assert file.stat().st_mode & 0o777 == 0o600
+    assert crawler.saved_login()['cookies'] == [{'domain': '.example.org', 'name': 'a'}]
+    assert list(tmp_path.iterdir()) == [file]
+
+def test_csv_neutralises_formulas(tmp_path):
+    file = tmp_path/'result.csv'
+    texts = ['=1+1', '+1', '-1', '@a', '\ta', '\ra', 'a=1', '', "'a"]
+    crawler.save_csv([{'title':t,'link':'https://example.com/1','text':t} for t in texts], file)
+    import csv
+    with file.open(encoding='utf-8-sig', newline='') as f:
+        rows = list(csv.DictReader(f))
+    expected = ["'=1+1", "'+1", "'-1", "'@a", "'\ta", "'\ra", 'a=1', '', "'a"]
+    assert [r['title'] for r in rows] == [r['content'] for r in rows] == expected
