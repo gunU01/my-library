@@ -17,6 +17,7 @@ from urllib.parse import urlsplit, urldefrag
 
 from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout, Error as PlaywrightError
 
+import diagnostics
 from adapters import BY_NAME, PRIMARY, recognize_generic
 from adapters.base import origin
 from detector import Tie, detect_site
@@ -80,11 +81,13 @@ def public_addresses(host):
 class ConnectHandler(socketserver.StreamRequestHandler):
     def handle(self):
         self.connection.settimeout(10)
+        host = None
         try:
             line = self.rfile.readline(8192).decode('ascii').split()
             if len(line) != 3 or line[0] != 'CONNECT':
                 raise ValueError
             target = line[1]
+            host = target.rsplit(':', 1)[0]
             url = validate_url('https://' + target)
             host = urlsplit(url).hostname
             for _ in range(100):
@@ -113,7 +116,8 @@ class ConnectHandler(socketserver.StreamRequestHandler):
                         if transferred > 25_000_000:
                             return
                         (upstream if source is self.connection else self.connection).sendall(chunk)
-        except (OSError, ValueError, CrawlError):
+        except (OSError, ValueError, CrawlError) as exc:
+            diagnostics.write('proxy', host=host, error=getattr(exc, 'code', type(exc).__name__))
             try:
                 self.connection.sendall(b'HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
             except OSError:
@@ -169,11 +173,12 @@ def parse_retry_after(value, now=None):
     return max(0, round(when - (time.time() if now is None else now)))
 
 
-def check_status(status, retry_after=None):
+def check_status(status, retry_after=None, kind=None):
     wait = parse_retry_after(retry_after)
-    if status in (401, 403, 429, 451):
+    if status in diagnostics.RESTRICTION_STATUSES:
         hint = f' (사이트 요청 대기 시간: {wait}초)' if wait else ''
-        raise CrawlError('access_denied', f'수집 제한 응답: HTTP {status}{hint}', retry_after=wait)
+        where = f' ({diagnostics.LABELS[kind]})' if kind else ''
+        raise CrawlError('access_denied', f'수집 제한 응답: HTTP {status}{where}{hint}', retry_after=wait)
     if status >= 400:
         raise CrawlError('http_error', f'HTTP {status}', transient=status in TRANSIENT_STATUSES, retry_after=wait)
 
@@ -262,10 +267,12 @@ def navigate(page, url, selector, deadline):
     try:
         response = page.goto(url, wait_until='domcontentloaded', timeout=remaining())
     except PlaywrightError as exc:
-        raise CrawlError('navigation_error', '페이지 이동 실패 또는 제한 시간 초과', transient=True) from exc
+        proxy = any(code in str(exc) for code in ('ERR_TUNNEL_CONNECTION_FAILED', 'ERR_PROXY'))
+        where = f" ({diagnostics.LABELS['proxy']})" if proxy else ''
+        raise CrawlError('navigation_error', f'페이지 이동 실패 또는 제한 시간 초과{where}', transient=True) from exc
     if response is None:
         raise CrawlError('navigation_error', '페이지 응답이 없습니다.', transient=True)
-    check_status(response.status, response.headers.get('retry-after'))
+    check_status(response.status, response.headers.get('retry-after'), 'main_document')
     validate_url(page.url)
     if selector is None:
         selector = recognize(page, url, deadline).link_selector
@@ -490,6 +497,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                 context = browser.new_context(**context_options)
                 try:
                     denied = []
+                    stage = ['discovery']
                     blocked_hosts = set()  # data hosts refused by the allowlist; names only, never URLs
                     def guard(route):
                         request = route.request
@@ -499,7 +507,10 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                                 raise CrawlError('destination_denied', '다른 출처로 이동할 수 없습니다.')
                         except CrawlError:
                             if request.is_navigation_request():
-                                denied.append(request.url)
+                                listed = urlsplit(request.url).hostname in allowed_hosts()
+                                kind = 'navigation_refused' if listed else 'host_not_allowed'
+                                diagnostics.write(kind, stage[0], **diagnostics.request_fields(request))
+                                denied.append(kind)
                             elif request.resource_type in ('xhr', 'fetch'):
                                 blocked_hosts.add(urlsplit(request.url).hostname or '?')
                             route.abort()
@@ -512,16 +523,27 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                     context.route_web_socket('**/*', lambda ws: ws.close())
                     page = context.new_page()
                     page.crawler_engine = engine_for(urlsplit(url).hostname, allowed_hosts())  # settled before any visit
-                    restricted = []
-                    page.on('response', lambda r: restricted.append((r.status, r.headers.get('retry-after'))) if r.status in (401, 403, 429, 451) and r.request.resource_type in ('document', 'xhr', 'fetch') else None)
+                    pending, restricted = [], []  # refused responses not yet logged; those that stop the collection
+                    page.on('response', lambda r: pending.append(r) if r.status in diagnostics.RESTRICTION_STATUSES else None)
+
+                    def log_pending():
+                        while pending:
+                            response = pending.pop(0)
+                            kind = diagnostics.record(response, page, stage[0])
+                            if response.request.resource_type in diagnostics.STOPPING_TYPES:
+                                restricted.append((response.status, response.headers.get('retry-after'), kind))
 
                     def verify():
+                        log_pending()
                         if denied:
-                            raise CrawlError('destination_denied', '허용되지 않은 페이지 이동이 차단되었습니다.')
+                            where = f" ({diagnostics.LABELS[denied[0]]})" if denied[0] in diagnostics.LABELS else ''
+                            raise CrawlError('destination_denied', f'허용되지 않은 페이지 이동이 차단되었습니다.{where}')
                         if restricted:
                             check_status(*restricted[0])
 
                     def visit(address, selector, deadline):
+                        log_pending()  # late ones belong to the visit before
+                        stage[0] = 'discovery' if selector is None else 'extraction'
                         denied.clear()
                         restricted.clear()
                         try:
@@ -543,7 +565,10 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                             raise_wall(page)
                             raise access_wall(f'다른 경로로 이동: {urlsplit(page.url).path}')
 
-                    yield page, visit, verify
+                    try:
+                        yield page, visit, verify
+                    finally:
+                        diagnostics.read(log_pending)
                 finally:
                     context.close()
             finally:

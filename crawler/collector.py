@@ -50,6 +50,7 @@ def retry_delay(attempt, retry_after=None):
 
 def event(name, level=logging.INFO, **fields):
     # Never pass URLs or headers here: query strings may carry access tokens.
+    # The one exception is the masked entry for a refused response, written by diagnostics.py.
     log.log(level, name, extra={'fields': fields})
 
 
