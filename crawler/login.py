@@ -16,7 +16,7 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-from crawler import SESSION_FILE
+from crawler import SESSION_FILE, private_folder
 
 START = 'https://www.joara.com/'
 CHROME = os.getenv('CRAWLER_CHROME') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -41,7 +41,7 @@ def save_login(state):
 
 
 def main():
-    SESSION_FILE.parent.mkdir(parents=True, exist_ok=True)
+    private_folder(SESSION_FILE.parent)
     port = free_port()
     chrome = subprocess.Popen([CHROME, f'--remote-debugging-port={port}', f'--user-data-dir={PROFILE}',
                                '--no-first-run', '--no-default-browser-check', START])
