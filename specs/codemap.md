@@ -2,30 +2,27 @@
 
 To find what to change, pick a name from these tables, locate it with `grep -n "name" file` and read only that range. Line numbers are left out because they go stale quickly.
 
-## app.js
+## app/
 
-Sections are separated by `// ---------- name ----------` comments. The `bulk collection` section holds most of the screens, not just collection.
+Screen code, loaded by `index.html` as plain scripts that share one global scope. The order matters
+only for code that runs while loading. A new file goes into `index.html` and `FILES` in `sw.js`.
 
-| Area | Functions |
+| File | Functions |
 | --- | --- |
-| Storage (IndexedDB, device settings) | `run` `saveWork` `removeWork` `saveNote` `removeNote` `locked` `load` `store` |
-| DOM helpers, dialogs | `h` `button` `link` `header` `go` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave` `fadeMore` |
-| Settings | `applySettings` `setSetting` `settingsPanel` |
-| Shared list parts | `coverImage` `resumePoint` `workRow` `backupSection` |
-| Collection (crawler server connection) | `collectorRequest` `explainError` `importCollected` `collectScreen` |
-| Library screen | `openMenu` `libraryScreen` `shelfHeader` |
-| Note list and view | `notesScreen` `noteRow` `notePreview` `noteText` |
-| Relationship map | `mapScreen` |
-| Note editing | `noteForm` |
-| Works, episodes | `workScreen` `workForm` `shrinkImage` `episodeForm` `episodeList` |
-| Reading | `readScreen` `createPager` |
-| Search | `searchScreen` `keywordTable` `tabFor` `episodeText` |
-| Receiving shares from other apps | `shareScreen` `sharedItems` `removeShared` |
-| Router | `render` `relayout` |
-| File export | `exportBackup` |
-| Sync, app side | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` |
-| Lock | `enterApp` `lockScreen` `passphraseScreen` |
-| Start, new version | `applyUpdate` |
+| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
+| `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
+| `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
+| `notes.js` | `notesScreen` `noteRow` `notePreview` `noteText` |
+| `map.js` | `mapScreen` |
+| `note-form.js` | `noteForm` |
+| `works.js` | `workScreen` `workForm` `shrinkImage` `episodeForm` |
+| `reader.js` | `readScreen` `createPager` `episodeList` |
+| `search.js` | `searchScreen` `keywordTable` `tabFor` `fadeMore` `episodeText` |
+| `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, backup `exportBackup`, TXT and backup input handlers |
+| `lock.js` | `enterApp` `lockScreen` `passphraseScreen` |
+| `router.js` | `render` `relayout` |
+| `sync-ui.js` | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` |
+| `main.js` | Start `applyUpdate` |
 
 ## Other app files
 

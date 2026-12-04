@@ -1,0 +1,169 @@
+// ---------- B shelf: note kinds and the note list ----------
+
+// Relation kinds: only the colour of the line on the map says what kind of relation it is.
+const REL_TYPES = {
+  애정: { color: '#ff8a98' },
+  조력: { color: '#78b4ff' },
+  가족: { color: '#a9cf8f' },
+  적대: { color: '#ffb472' },
+  기타: { color: '#8f8f8f' },
+};
+// The arrow is set on its own for each relation, seen from the character that names it:
+// none, toward the other character, toward this one, or both.
+const REL_DIRS = [['none', '—', '화살표 없음'], ['to', '→', '상대 쪽'], ['from', '←', '나 쪽'], ['both', '↔', '양쪽']];
+// Relations saved before arrows were set one by one: the old kinds decided them.
+const legacyDir = type => ({ 애정: 'both', 조력: 'to', 적대: 'to' })[type] ?? 'none';
+const NOTE_KINDS = ['플롯', '세계관', '캐릭터', '기타'];
+// Lines between a world's factions.
+const FACTION_RELS = { 동맹: '#78b4ff', 적대: '#ffb472', 소속: '#a9cf8f' };
+
+// Each kind has its own form. Short fields are one line; the rest are text areas. `body` is the free memo.
+// A field is [key, label, oneLine, alwaysShown, question]. The others are added with "+ 칸 추가", answered
+// from the question card, or appear once they hold text.
+const NOTE_FORMS = {
+  플롯: { title: ['제목', '플롯 이름'], fields: [['logline', '설명', false, true]] },
+  세계관: { title: ['세계 이름', '예: 아르카디아 대륙'], fields: [
+    ['worldline', '한 줄 소개', true, true],
+    ['place', '시대·장소', true, false, '이 세계는 언제, 어디인가요?'],
+    ['rules', '규칙과 설정 (마법·기술·법칙)', false, false, '이 세계에서 절대 어길 수 없는 규칙은 무엇인가요?'],
+    ['terms', '용어', false, false, '이 세계에서만 쓰는 낱말이 있나요?']] },
+  캐릭터: { title: ['이름', '캐릭터 이름'], fields: [
+    ['charline', '한 줄 소개', true, true],
+    ['role', '역할', true, false, '이 이야기에서 이 인물의 역할은 무엇인가요?'],
+    ['age', '나이·성별', true, false, '몇 살이고, 어떤 사람으로 보이나요?'],
+    ['look', '외모', false, false, '한눈에 알아볼 외모의 특징 하나는 무엇인가요?'],
+    ['personality', '성격', false, false, '친구들은 이 인물을 어떤 사람이라고 할까요?'],
+    ['past', '과거와 배경', false, false, '지금의 모습을 만든 사건이 있다면 무엇인가요?'],
+    ['goal', '목표와 욕망', false, false, '이 인물이 가장 원하는 것은 무엇인가요?'],
+    ['weak', '약점과 결핍', false, false, '가장 들키고 싶지 않은 약점은 무엇인가요?'],
+    ['speech', '말투', false, false, '이 인물만의 말버릇이 있나요?']] },
+  기타: { title: ['제목', '제목'], fields: [] },
+};
+
+// Starting points for a new plot: part names with a hint of what belongs in each.
+const PLOT_TEMPLATES = {
+  '기승전결': [['기', '인물과 세계를 보여 주고 이야기를 시작한다.'], ['승', '사건이 이어지며 갈등이 커진다.'], ['전', '반전이나 가장 큰 위기가 온다.'], ['결', '갈등이 풀리고 결말을 맺는다.']],
+  '3막 구조': [['1막 · 설정', '주인공과 평소의 세계, 사건의 발단.'], ['2막 · 대립', '목표를 향한 시도와 점점 커지는 장애물.'], ['3막 · 해결', '최후의 대결과 그 뒤의 변화.']],
+  '영웅의 여정': [['평범한 세계', ''], ['모험으로의 부름', ''], ['부름의 거부', ''], ['스승과의 만남', ''], ['첫 관문 통과', ''], ['시험·동료·적', ''],
+    ['가장 깊은 곳으로', ''], ['시련', ''], ['보상', ''], ['돌아가는 길', ''], ['부활', ''], ['영약을 가지고 귀환', '']],
+  '발단·전개·위기·절정·결말': [['발단', '인물과 배경을 소개하고 사건의 씨앗을 심는다.'], ['전개', '갈등이 자라고 인물 관계가 움직인다.'], ['위기', '갈등이 깊어지고 선택을 피할 수 없게 된다.'], ['절정', '갈등이 가장 크게 부딪히는 순간.'], ['결말', '갈등의 결과와 남은 여운.']],
+  '로맨스': [['첫 만남', '두 사람이 만나는 장면. 서로에게 남기는 첫인상.'], ['가까워짐', '자주 마주치며 호감이 쌓인다.'], ['설렘', '마음을 자각하고 흔들린다.'], ['장애물', '신분, 오해, 과거, 제3자 등 둘을 막는 것.'], ['위기와 이별', '관계가 깨지거나 거리가 생기는 순간.'], ['고백과 재회', '솔직한 마음을 꺼내고 다시 만난다.'], ['결말', '두 사람이 맞이하는 관계의 모습.']],
+  '미스터리·추리': [['사건 발생', '풀어야 할 사건이나 수수께끼가 나타난다.'], ['단서 수집', '조사와 탐문으로 단서를 모은다.'], ['용의자와 거짓', '의심받는 인물들과 감춰진 이야기.'], ['잘못된 추리', '틀린 결론이나 반전으로 방향이 꺾인다.'], ['결정적 단서', '모든 조각을 잇는 마지막 실마리.'], ['진상 폭로', '추리를 풀어 범인과 동기를 밝힌다.'], ['여운', '사건 뒤 인물들에게 남은 것.']],
+  '스토리 서클 (8단계)': [['안락한 영역', '주인공이 지내는 평소의 세계.'], ['필요', '무언가 부족하거나 원하는 것이 생긴다.'], ['낯선 곳으로', '익숙한 곳을 떠나 새 세계에 들어선다.'], ['적응과 시련', '새 세계의 규칙을 배우며 부딪힌다.'], ['원하던 것을 얻음', '얻지만 대가가 따른다.'], ['큰 대가', '얻은 것 때문에 잃거나 무너진다.'], ['돌아옴', '원래 세계로 돌아온다.'], ['변화', '주인공이 처음과 달라진 모습.']],
+  '세이브 더 캣 (15비트)': [['오프닝 이미지', '이야기 처음의 한 장면. 주인공의 출발점.'], ['주제 제시', '이야기가 말하려는 질문을 슬쩍 던진다.'], ['설정', '주인공의 일상과 결핍.'], ['기폭제', '일상을 흔드는 사건.'], ['고민', '뛰어들지 말지 망설인다.'], ['2막 진입', '새로운 세계로 발을 들인다.'], ['B 스토리', '조연이나 연애선이 시작된다.'], ['재미와 놀이', '이야기 전제가 주는 재미를 보여 준다.'], ['중간점', '승리나 패배처럼 판이 바뀌는 지점.'], ['악당이 다가옴', '압박이 조여 온다.'], ['모든 것을 잃음', '가장 낮은 곳에 떨어진다.'], ['영혼의 어두운 밤', '절망 속에서 깨닫는다.'], ['3막 진입', '답을 찾아 다시 일어선다.'], ['피날레', '배운 것을 써서 최후의 대결을 한다.'], ['마지막 이미지', '처음과 대비되는 마지막 장면.']],
+  '웹소설 연재': [['1~5화 · 훅', '주인공과 설정을 보여 주고 독자를 붙잡는다.'], ['첫 목표', '당장 이루려는 목표와 걸림돌을 보여 준다.'], ['첫 사건', '작은 사건을 하나 끝내며 재미를 증명한다.'], ['성장과 보상', '능력이나 관계가 눈에 띄게 늘어난다.'], ['큰 갈등', '더 큰 적과 비밀이 드러난다.'], ['반전과 떡밥', '한 번 뒤집고 다음 이야기를 예고한다.'], ['절정', '쌓아 온 것을 한꺼번에 터뜨린다.'], ['마무리와 다음 권', '결말을 맺거나 다음 장을 연다.']],
+};
+
+function notePreview(note) {
+  if (note.parts?.length) {
+    const blocks = note.parts.reduce((sum, part) => sum + part.blocks.length, 0);
+    return `파트 ${note.parts.length}개 · 블록 ${blocks}개`;
+  }
+  const texts = Object.values(NOTE_FORMS).flatMap(f => f.fields).map(([key]) => note.fields?.[key]);
+  const first = [...texts, note.body].find(t => t?.trim());
+  return first ? first.trim().split('\n')[0] : '';
+}
+
+function noteRow(note) {
+  return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
+    h('strong', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
+    h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') }),
+    note.keywords?.length ? h('small', { className: 'tagline', textContent: note.keywords.map(k => '#' + k).join(' ') }) : null));
+}
+
+let noteQuery = '';
+let noteSearchOpen = false;
+let noteTags = new Set(); // keywords picked in the search, all of which a note must have
+
+// Everything a note says, so that one search box finds it by title, text, plot block or linked name.
+function noteText(note, names) {
+  return [note.title, note.body, ...(note.keywords ?? []), ...Object.values(note.fields ?? {}),
+    ...(note.parts ?? []).flatMap(part => [part.title, part.desc, ...part.blocks.flatMap(block => [block.title, block.body, ...block.links.map(id => names.get(id))])]),
+    ...(note.factions ?? []).flatMap(f => [f.name, f.desc])]
+    .filter(Boolean).join('\n').toLowerCase();
+}
+
+async function notesScreen() {
+  const all = await allNotes();
+  const names = new Map(all.map(n => [n.id, n.title]));
+  const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
+  const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
+    const tab = button(name || '전체', () => { setSetting({ noteKind: name }); tabbed = true; render(); }, 'genre');
+    tab.setAttribute('aria-pressed', name === kind);
+    return tab;
+  }));
+  const create = link('', '#/note/new', 'button plain iconbutton');
+  create.append(icon('plus'));
+  create.ariaLabel = '새 노트';
+  const find = button('', async () => {
+    find.disabled = true; // no second tap while the search box fades out
+    const boxes = () => [...document.querySelectorAll('.notesearch, .notekeys')];
+    await Promise.all(boxes().map(vanish));
+    noteSearchOpen = !noteSearchOpen;
+    if (!noteSearchOpen) { noteQuery = ''; noteTags = new Set(); }
+    await render();
+    if (!still()) boxes().forEach(box => box.animate({ opacity: [0, 1] }, 200));
+    document.querySelector('.notesearch')?.focus();
+  }, 'plain iconbutton');
+  find.append(icon('search'));
+  find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
+  find.setAttribute('aria-pressed', noteSearchOpen);
+  const list = h('div', {});
+  const texts = new Map(); // each note's searchable text, put together once rather than on every letter
+  const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
+  const hasTag = (note, tag) => (note.keywords ?? []).some(k => tagKey(k) === tagKey(tag));
+  const drawList = () => {
+    const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const searching = words.length > 0 || noteTags.size > 0;
+    const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => textOf(n).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
+      .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
+    list.replaceChildren(notes.length
+      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
+      : searching
+        ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '찾는 노트가 없어요' })))
+        : h('div', { className: 'empty' },
+          h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
+          h('p', {}, h('strong', { textContent: kind ? `아직 ${kind} 노트가 없어요` : '아직 노트가 없어요' }),
+            h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))));
+  };
+  drawList();
+
+  // The keyword table of the search: the preset groups of the open tab (with how many notes use each word),
+  // then the words the notes use that are not in the presets. Pick several and a note must have all of them.
+  const keyBox = h('div', { className: 'kw notekeys' });
+  const drawKeys = () => {
+    const tally = new Map();
+    for (const n of all.filter(n => !kind || n.kind === kind)) for (const word of n.keywords ?? []) {
+      const entry = tally.get(tagKey(word)) ?? { word, count: 0 };
+      entry.count++;
+      tally.set(tagKey(word), entry);
+    }
+    const presets = NOTE_KEYWORDS[kind] ?? [];
+    const known = new Set(presets.flatMap(([, words]) => words.split(' ').map(tagKey)));
+    const rows = presets.map(([group, words]) => [group, words.split(' ').map(word => ({ word, count: tally.get(tagKey(word))?.count ?? 0 }))]);
+    const own = [...tally.values()].filter(t => !known.has(tagKey(t.word))).sort((a, b) => b.count - a.count || a.word.localeCompare(b.word, 'ko'));
+    if (own.length) rows.push([presets.length ? '내 키워드' : '키워드', own]);
+    keyBox.replaceChildren(...rows.map(([group, words]) => h('div', { className: 'kwrow' }, h('b', { textContent: group }),
+      h('div', { className: 'words' }, ...words.map(({ word, count }) => {
+        const chip = button(count ? `${word} ${count}` : word, () => {
+          const have = [...noteTags].find(t => tagKey(t) === tagKey(word));
+          if (have) noteTags.delete(have); else noteTags.add(word);
+          drawKeys();
+          drawList();
+        }, count ? 'word' : 'word unused');
+        chip.setAttribute('aria-pressed', [...noteTags].some(t => tagKey(t) === tagKey(word)));
+        return chip;
+      })))));
+    keyBox.querySelectorAll('.words').forEach(fadeMore);
+  };
+  drawKeys();
+  const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
+    oninput: event => { noteQuery = event.target.value; drawList(); } });
+  return [
+    shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), create),
+    all.length && noteSearchOpen ? search : null,
+    all.length ? kindTabs : null,
+    all.length && noteSearchOpen ? keyBox : null,
+    list,
+  ];
+}
