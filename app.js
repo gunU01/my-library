@@ -69,9 +69,10 @@ const header = (title, back, ...extra) => h('header', {}, back ? link('‹', bac
 const go = hash => { location.hash = hash; };
 
 function toast(message) {
+  document.querySelectorAll('.toast').forEach(old => old.remove());
   const el = h('div', { className: 'toast', textContent: message, role: 'status' });
   document.body.append(el);
-  setTimeout(() => el.remove(), 2500);
+  setTimeout(() => vanish(el), 2500);
 }
 
 // ---------- motion ----------
@@ -139,6 +140,15 @@ addEventListener('click', event => {
   requestAnimationFrame(slide);
 }, true);
 
+// Fades something out, then removes it.
+async function vanish(el) {
+  if (!still()) {
+    el.inert = true;
+    await el.animate({ opacity: [1, 0] }, { duration: 200, easing: 'ease', fill: 'forwards' }).finished;
+  }
+  el.remove();
+}
+
 // Small line icons drawn for this app.
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
@@ -166,7 +176,11 @@ const icon = name => svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true',
 // Opens a dialog that closes on a tap outside it and leaves the page once closed.
 function showDialog(dialog, closed) {
   dialog.onclick = event => { if (event.target === dialog) dialog.close(''); };
-  dialog.onclose = () => { dialog.remove(); closed?.(); };
+  dialog.onclose = () => {
+    closed?.();
+    // The answer is handled at once; the element goes only after it has slid out.
+    Promise.allSettled(dialog.getAnimations().map(a => a.finished)).then(() => dialog.remove());
+  };
   document.body.append(dialog);
   dialog.showModal();
 }
@@ -2374,7 +2388,7 @@ const relayout = () => requestAnimationFrame(() => pager?.layout());
 addEventListener('resize', relayout);
 document.fonts.addEventListener('loadingdone', relayout);
 addEventListener('keydown', event => {
-  if (!pager || !pager.view.isConnected || document.querySelector('dialog, .lock')) return;
+  if (!pager || !pager.view.isConnected || document.querySelector('dialog[open], .lock')) return;
   if (event.key === 'ArrowRight') pager.advance(1);
   else if (event.key === 'ArrowLeft') pager.advance(-1);
 });
@@ -2666,7 +2680,7 @@ function syncNow() {
         store('syncStatus', { at: Date.now() });
         // Do not redraw under someone who is reading, typing or answering a question.
         const screen = location.hash.split('/')[1] ?? '';
-        if (result.downloaded && ['', 'work', 'notes'].includes(screen) && !document.querySelector('dialog')) await render();
+        if (result.downloaded && ['', 'work', 'notes'].includes(screen) && !document.querySelector('dialog[open]')) await render();
       } while (syncAgain);
     } catch (error) {
       store('syncStatus', { ...load('syncStatus', {}), error: error.code ?? 'device' });
