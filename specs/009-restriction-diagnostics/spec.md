@@ -13,7 +13,7 @@ A collection stops with the same "restricted: HTTP 403" message whether the page
 - Other refused resources, such as scripts or styles, are recorded the same way as "other resource" and do not stop collection, as today.
 - Addresses are recorded without user information or fragment, and every query value is replaced by a mask.
 - Only listed headers are recorded as they are: content type, content length, server, date, retry-after, location (masked like an address) and cache control. Other headers are recorded by name with the value masked.
-- The body start is at most 500 characters, only for text responses, with long unbroken strings masked.
+- The body start is at most 500 characters, only for text responses, with long unbroken strings, IP addresses and email addresses masked.
 - Entries stay in the local, git-ignored server log. They are not returned to the app. This relaxes the current rule that logs never hold addresses or headers.
 - What stops or continues a collection does not change.
 

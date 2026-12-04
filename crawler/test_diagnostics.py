@@ -114,3 +114,13 @@ def test_masking():
     assert diagnostics.body_preview('image/png', 'x') == 'unavailable'
     assert diagnostics.body_preview('application/json', '{"id": "' + 'a' * 40 + '"}') == '{"id": "***"}'
     assert len(diagnostics.body_preview('text/plain', 'word ' * 500)) == 500
+
+
+@pytest.mark.parametrize('text,masked', [
+    ('<p>Your IP: 203.0.113.7.</p>', '<p>Your IP: ***.</p>'),
+    ('<p>IP 2001:db8:85a3::8a2e:370:7334</p>', '<p>IP ***</p>'),
+    ('<b>::ffff:203.0.113.7</b>', '<b>***</b>'),
+    ('contact user.name+x@example.com now', 'contact *** now'),
+    ('at 12:34:56, version 1.2.3, p::after', 'at 12:34:56, version 1.2.3, p::after')])
+def test_body_masks_addresses(text, masked):
+    assert diagnostics.body_preview('text/html', text) == masked
