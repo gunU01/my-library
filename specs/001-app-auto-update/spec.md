@@ -1,6 +1,6 @@
 # 001 App applies a new version by itself
 
-Status: Implementing (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -26,11 +26,11 @@ copy of a work that already existed.
 
 ## Acceptance criteria
 
-- [ ] 1. With the home screen open, deploying a new version and returning to the app shows the new version without a manual reload.
-- [ ] 2. While on another screen, the page does not reload; it reloads on the next visit to the home screen.
-- [ ] 3. A first visit with no saved app does not reload.
-- [ ] 4. One new version causes one reload, not a loop.
-- [ ] 5. Saved works, notes and reading positions are unchanged after the reload.
+- [x] 1. With the home screen open, deploying a new version and returning to the app shows the new version without a manual reload.
+- [x] 2. While on another screen, the page does not reload; it reloads on the next visit to the home screen.
+- [x] 3. A first visit with no saved app does not reload.
+- [x] 4. One new version causes one reload, not a loop.
+- [x] 5. Saved works, notes and reading positions are unchanged after the reload.
 
 ## Open questions
 

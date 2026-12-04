@@ -25,6 +25,7 @@ Sections are separated by `// ---------- name ----------` comments. The `bulk co
 | File export | `exportBackup` |
 | Sync, app side | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` |
 | Lock | `enterApp` `lockScreen` `passphraseScreen` |
+| Start, new version | `applyUpdate` |
 
 ## Other app files
 
