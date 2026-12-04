@@ -182,19 +182,22 @@
 
       const theirs = {};
       const shas = {};
-      for (const file of files) {
+      const fetchWork = async file => {
         const id = file.path.match(PATH)[1];
-        shas[id] = file.sha;
-        if (last.shas[id] === file.sha && last.works[id]) {
-          theirs[id] = last.works[id];
-          continue;
-        }
+        if (last.shas[id] === file.sha && last.works[id]) return [id, file.sha, last.works[id]];
         const blob = check(await api('GET', `/repos/${repo}/git/blobs/${file.sha}`));
         let work;
         try { work = JSON.parse(fromBase64(blob.content)); } catch { throw new SyncError('broken'); }
         // A damaged file must stop the sync; skipping it would look like a deletion.
         if (!isBackup({ app: 'my-library', works: [work] }) || work.id !== id) throw new SyncError('broken');
-        theirs[id] = work;
+        return [id, file.sha, work];
+      };
+      // A few downloads at a time: GitHub limits how many requests may run at once.
+      for (let i = 0; i < files.length; i += 6) {
+        for (const [id, sha, work] of await Promise.all(files.slice(i, i + 6).map(fetchWork))) {
+          shas[id] = sha;
+          theirs[id] = work;
+        }
       }
 
       const snapshot = await local.read();
