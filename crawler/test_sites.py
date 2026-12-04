@@ -12,6 +12,7 @@ import collector
 import crawler
 import jobs
 from detector import Tie, detect_site
+from engines import DEBUGGER, LOCATOR, EngineError, engine_for
 from test_collector import browser, fixture_source, records, run, serve  # noqa: F401  (browser is a fixture)
 
 HOST = 'https://example.com'
@@ -236,3 +237,67 @@ def test_the_generic_reader_never_runs_on_a_restricted_page(tmp_path, monkeypatc
     monkeypatch.setattr(crawler, 'recognize_generic', lambda *a: pytest.fail('the generic reader ran'))
     result = collect(tmp_path, {PLAIN_URL: (answer[0], PLAIN + answer[1])}, url=PLAIN_URL)
     assert result['reason'] in ('blocked', 'discovery_failed') and records(tmp_path) == []
+
+
+JOARA_FIXTURE = (Path(__file__).parent / 'fixtures' / 'episode_list.html').read_text(encoding='utf-8')
+JOARA_PAGE = JOARA_FIXTURE + ('<div class="book-info"><p class="title">Name</p></div><div class="book-summary"><p>about</p></div>')
+JOARA_BODY = '<div class="view-scroll"><ol class="text-wrap no-print"><font>outer <font>inner</font></font><font>next</font></ol></div>'
+
+
+@pytest.mark.parametrize('url,html,body', [(NOVEL_URL, NOVEL, viewer('line<br>two<span style="display:none">hidden</span>')),
+                                           (HOST + '/book', JOARA_PAGE, JOARA_BODY)])
+def test_both_engines_read_the_same(browser, url, html, body):
+    page = browser.new_page()
+    results = []
+    for engine in (LOCATOR, DEBUGGER):
+        serve(page, {url: (200, html), url + '/body': (200, body)})
+        page.crawler_engine = engine
+        crawler.navigate(page, url, None, crawler.time.monotonic() + 30)
+        found = (crawler.profile_of(page), crawler.extract_episodes(page), crawler.extract_book_info(page))
+        page.goto(url + '/body')
+        results.append((*found, crawler.extract_content(page)))
+    assert results[0] == results[1] and results[0][1] and results[0][3]
+    page.close()
+
+
+def test_the_debugger_engine_does_not_enter_a_closed_shadow_root(browser):
+    page = browser.new_page()
+    serve(page, {NOVEL_URL: (200, '''<div id="host"></div><script>
+      document.getElementById('host').attachShadow({mode: 'closed'}).innerHTML = '<p class="secret">kept</p>';</script>''')})
+    page.goto(NOVEL_URL)
+    assert DEBUGGER.count(page, '.secret') == 0 and DEBUGGER.count(page, '#host') == 1
+    page.close()
+
+
+@pytest.mark.parametrize('listed,allowed,name', [('', 'example.com', 'locator'), ('example.com', 'example.com', 'browser_debugger'),
+                                                 ('other.test', 'example.com,other.test', 'locator'), ('example.com', '', 'locator')])
+def test_the_debugger_engine_is_only_for_listed_and_allowed_hosts(monkeypatch, listed, allowed, name):
+    monkeypatch.setenv('CRAWLER_DEBUGGER_HOSTS', listed)
+    assert engine_for('example.com', set(allowed.split(','))).name == name
+
+
+@pytest.mark.parametrize('listed', [True, False])
+def test_a_collection_uses_one_engine_only(tmp_path, monkeypatch, listed):
+    monkeypatch.setenv('CRAWLER_DEBUGGER_HOSTS', 'example.com' if listed else '')
+    monkeypatch.setattr(LOCATOR if listed else DEBUGGER, 'run', lambda *a: pytest.fail('the other engine ran'))
+    assert collect(tmp_path, novel_pages())['completed'] == 3
+
+
+@pytest.mark.parametrize('answer', RESTRICTED)
+def test_a_restriction_does_not_change_the_engine(tmp_path, monkeypatch, answer):
+    monkeypatch.setattr(crawler, 'SESSION_FILE', tmp_path / 'none.json')
+    monkeypatch.setenv('CRAWLER_DEBUGGER_HOSTS', 'example.com')
+    monkeypatch.setattr(LOCATOR, 'run', lambda *a: pytest.fail('the other engine ran'))
+    requested = []
+    result = collect(tmp_path, {**novel_pages(), EPISODES[0]: answer}, requested=requested)
+    assert result['reason'] == 'blocked' and EPISODES[1] not in requested
+
+
+def test_a_failing_debugger_engine_is_reported_and_not_replaced(tmp_path, monkeypatch):
+    def broken(*args):
+        raise EngineError('no protocol')
+    monkeypatch.setenv('CRAWLER_DEBUGGER_HOSTS', 'example.com')
+    monkeypatch.setattr(DEBUGGER, 'run', broken)
+    monkeypatch.setattr(LOCATOR, 'run', lambda *a: pytest.fail('the other engine ran'))
+    result = collect(tmp_path, novel_pages())
+    assert result['reason'] == 'discovery_failed' and result['error'].startswith('engine_error:')

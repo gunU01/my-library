@@ -20,7 +20,7 @@ from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeo
 from adapters import BY_NAME, JOARA, recognize_generic
 from adapters.base import origin
 from detector import Tie, detect_site
-from engines import LOCATOR
+from engines import LOCATOR, EngineError, engine_for
 
 SCROLL_WAIT_SECONDS = 4.0
 MAX_SCROLLS = 100
@@ -216,7 +216,7 @@ def recognize(page, address, deadline):
             raise CrawlError('unrecognized_structure', f'{UNRECOGNIZED} (같은 비율로 일치: {exc})') from exc
         except PlaywrightError as exc:  # the page is still changing under the query
             if time.monotonic() >= end:
-                raise CrawlError('navigation_error', '페이지 구조를 읽지 못했습니다.', transient=True) from exc
+                raise unreadable(exc) from exc
             adapter = None
         if adapter:
             page.crawler_site = adapter
@@ -237,12 +237,18 @@ def read_unregistered(page, address, deadline):
     try:
         adapter = recognize_generic(page, engine)
     except PlaywrightError as exc:
-        raise CrawlError('navigation_error', '페이지 구조를 읽지 못했습니다.', transient=True) from exc
+        raise unreadable(exc) from exc
     if adapter is None:
         raise CrawlError('unrecognized_structure', UNRECOGNIZED)
     page.crawler_site = adapter
     log.info('사이트 구조: %s (%s 엔진)', adapter.name, engine.name)
     return adapter
+
+
+def unreadable(exc):
+    if isinstance(exc, EngineError):
+        return CrawlError('engine_error', f'DOM 조회 엔진이 실패했습니다: {exc}')
+    return CrawlError('navigation_error', '페이지 구조를 읽지 못했습니다.', transient=True)
 
 
 def access_wall(sign):
@@ -415,15 +421,23 @@ def load_lazy_episodes(page, deadline):
         raise CrawlError('navigation_error', '회차 목록을 불러오는 중 오류가 났습니다.', transient=True) from exc
 
 
+def read(call, *args):
+    """Run an adapter's query, naming a failure of the engine."""
+    try:
+        return call(*args)
+    except EngineError as exc:
+        raise unreadable(exc) from exc
+
+
 def extract_episodes(page):
     adapter, engine = site_of(page)
-    return adapter.episodes(page, engine, validate_url)
+    return read(adapter.episodes, page, engine, validate_url)
 
 
 def extract_book_info(page):
     """The work's summary, keywords, title and genres from its page. Whatever the page lacks is empty."""
     adapter, engine = site_of(page)
-    return adapter.info(page, engine)
+    return read(adapter.info, page, engine)
 
 
 def oldest_first(episodes):
@@ -444,7 +458,7 @@ def extract_content(page):
     adapter, engine = site_of(page)
     if adapter.cautious:
         raise_wall(page)
-    text = adapter.content(page, engine)
+    text = read(adapter.content, page, engine)
     if text is None:
         raise CrawlError('unrecognized_structure', f'{UNRECOGNIZED} (본문 영역을 하나로 정할 수 없습니다.)')
     return text
@@ -491,6 +505,7 @@ def browser_session(url, browser_handles_signals=True, logged_in=False):
                     context.route('**/*', guard)
                     context.route_web_socket('**/*', lambda ws: ws.close())
                     page = context.new_page()
+                    page.crawler_engine = engine_for(urlsplit(url).hostname, allowed_hosts())  # settled before any visit
                     restricted = []
                     page.on('response', lambda r: restricted.append((r.status, r.headers.get('retry-after'))) if r.status in (401, 403, 429, 451) and r.request.resource_type in ('document', 'xhr', 'fetch') else None)
 
