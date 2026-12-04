@@ -1859,6 +1859,8 @@ async function workForm(work) {
     try { cover = await shrinkImage(picker.files[0]); showCover(); } catch { alert('이미지를 읽을 수 없습니다.'); }
   } });
   showCover();
+  const readFields = () => ({ title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, ...genreFields(GENRES.filter(g => chosen.has(g))), author: author.value.trim() });
+  const opened = readFields();
   const form = h('form', {}, ...[
     h('label', { textContent: '표지 (선택)' }),
     h('div', { className: 'coverpick' }, preview,
@@ -1876,7 +1878,9 @@ async function workForm(work) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (!title.value.trim()) return toast('제목을 입력하세요.');
-    const fields = { title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, ...genreFields(GENRES.filter(g => chosen.has(g))), author: author.value.trim() };
+    const fields = readFields();
+    // Only what was changed here is written, so a change that arrived from another device meanwhile stays.
+    if (work) for (const key of Object.keys(fields)) if (Sync.same(fields[key], opened[key])) delete fields[key];
     const saved = await locked(async () => {
       const current = work ? await getWork(work.id) ?? work : { id: newId(), episodes: [] };
       const next = { ...current, ...fields };
