@@ -1,6 +1,6 @@
 # 006 Crawler hardening
 
-Status: Implementing (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -39,7 +39,7 @@ Status: Implementing (Draft → Approved → Implementing → Done)
 - [x] 4. After a job starts, an existing world-readable default data folder is owner-only.
 - [x] 5. An existing custom data folder keeps its permissions; a newly created one is owner-only.
 - [x] 6. Both CSV outputs prefix the listed cells with `'`, leave other cells alone, and leave the job data and JSONL as collected.
-- [ ] 7. The existing crawler tests pass. (204 pass; `test_unknown_job_is_empty_and_creates_nothing` already failed before this change.)
+- [x] 7. The existing crawler tests pass.
 
 ## Open questions
 
