@@ -41,7 +41,7 @@ async function workForm(work) {
     },
   });
   keywords.oninput = () => picker2.redraw();
-  const platform = h('input', { type: 'text', id: 'platform', value: work?.platform ?? '', placeholder: '예: 웹소설 사이트, 개인 메모' });
+  const platform = h('input', { type: 'text', id: 'platform', value: work?.platform ?? '', placeholder: '예: 연재처, 개인 메모' });
   let cover = work?.cover ?? '';
   const preview = h('div', {});
   const showCover = () => preview.replaceChildren(coverImage({ cover, title: title.value || '?' }));
