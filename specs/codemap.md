@@ -9,7 +9,7 @@ Sections are separated by `// ---------- name ----------` comments. The `bulk co
 | Area | Functions |
 | --- | --- |
 | Storage (IndexedDB, device settings) | `run` `saveWork` `removeWork` `saveNote` `removeNote` `locked` `load` `store` |
-| DOM helpers, dialogs | `h` `button` `link` `header` `go` `toast` `svgEl` `icon` `showDialog` `ask` `leave` `fadeMore` |
+| DOM helpers, dialogs | `h` `button` `link` `header` `go` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave` `fadeMore` |
 | Settings | `applySettings` `setSetting` `settingsPanel` |
 | Shared list parts | `coverImage` `resumePoint` `workRow` `backupSection` |
 | Collection (crawler server connection) | `collectorRequest` `explainError` `importCollected` `collectScreen` |
