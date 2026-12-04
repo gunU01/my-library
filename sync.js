@@ -3,7 +3,7 @@
 // Rule that matters most: written text is never silently thrown away.
 
 (() => {
-  const { isBackup } = typeof module !== 'undefined' ? require('./lib.js') : globalThis;
+  const { isBackup, isSafeId } = typeof module !== 'undefined' ? require('./lib.js') : globalThis;
 
   const stable = value => JSON.stringify(value, (key, v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.keys(v).sort().map(k => [k, v[k]]))
@@ -243,6 +243,8 @@
         }
       }
       const noteSnapshot = notes ? await notes.read() : {};
+      // Such an id would not come back from the repository and would then look deleted.
+      if (![snapshot, noteSnapshot, remoteNotes].every(map => Object.keys(map).every(isSafeId))) throw new SyncError('badId');
       const mergedNotes = notes ? mergeNotes(last.notes ?? {}, noteSnapshot, remoteNotes) : {};
       const notesChanged = Boolean(notes) && !same(mergedNotes, remoteNotes);
       const notesNewer = Object.keys({ ...mergedNotes, ...noteSnapshot }).filter(id => !same(mergedNotes[id], noteSnapshot[id]));
