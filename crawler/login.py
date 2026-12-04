@@ -1,10 +1,10 @@
-"""Log in to primary by hand once. The cookies are saved for the collector (data/session.json, git-ignored).
+"""Log in to the main site by hand once. The cookies are saved for the collector (data/session.json, git-ignored).
 
-    .venv/bin/python login.py
+    CRAWLER_LOGIN_URL=https://www.example.org/ .venv/bin/python login.py
 
-Chrome opens as a normal window, not driven by automation, because primary reloads pages in an
+Chrome opens as a normal window, not driven by automation, because the site reloads pages in an
 automated browser. Log in and open any adult work to confirm it shows, then press Enter in the terminal.
-The password is typed only into primary's own page; this script never sees it.
+The password is typed only into the site's own page; this script never sees it.
 """
 import json
 import os
@@ -18,7 +18,7 @@ from playwright.sync_api import sync_playwright
 
 from crawler import SESSION_FILE, private_folder
 
-START = 'https://www.example.org/'
+START = os.getenv('CRAWLER_LOGIN_URL', '').strip()
 CHROME = os.getenv('CRAWLER_CHROME') or '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 PROFILE = SESSION_FILE.parent / 'chrome-profile'  # Chrome allows the debugging port only with its own profile folder.
 
@@ -41,6 +41,8 @@ def save_login(state):
 
 
 def main():
+    if not START:
+        sys.exit('Set CRAWLER_LOGIN_URL to the sign-in page of the main site.')
     private_folder(SESSION_FILE.parent)
     port = free_port()
     chrome = subprocess.Popen([CHROME, f'--remote-debugging-port={port}', f'--user-data-dir={PROFILE}',
