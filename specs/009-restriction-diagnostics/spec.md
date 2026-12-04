@@ -1,6 +1,6 @@
 # 009 Tell which request was refused
 
-Status: Implementing (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -25,13 +25,13 @@ A collection stops with the same "restricted: HTTP 403" message whether the page
 
 ## Acceptance criteria
 
-- [ ] 1. On a local test page whose document answers 403, collection stops and message and log say "main document".
-- [ ] 2. On a local test page that loads but whose background request answers 403, collection stops and message and log say "background request".
-- [ ] 3. A refused inner document is reported as "inner document".
-- [ ] 4. A refused script or style is logged as "other resource" and collection goes on.
-- [ ] 5. A navigation to a host outside the allowed list is reported as "host not allowed", and a proxy failure as "proxy".
-- [ ] 6. No log entry contains a cookie, authorization value, set-cookie value or query value used in the test.
-- [ ] 7. Existing stop and block tests still pass.
+- [x] 1. On a local test page whose document answers 403, collection stops and message and log say "main document".
+- [x] 2. On a local test page that loads but whose background request answers 403, collection stops and message and log say "background request".
+- [x] 3. A refused inner document is reported as "inner document".
+- [x] 4. A refused script or style is logged as "other resource" and collection goes on.
+- [x] 5. A navigation to a host outside the allowed list is reported as "host not allowed", and a proxy failure as "proxy".
+- [x] 6. No log entry contains a cookie, authorization value, set-cookie value or query value used in the test.
+- [x] 7. Existing stop and block tests still pass.
 
 ## Open questions
 
