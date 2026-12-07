@@ -25,6 +25,10 @@ Memo apps offer no way for this app to read their notes by itself.
 - Imported notes are ordinary notes: searchable, editable, synced and included in backups.
 - Sharing to a work as a new episode stays possible.
 
+- An Android app (`android/`) wraps the same files so it can be installed over USB and receive
+  shared text files. It needs a build script and the Android SDK, an exception to "no build step"
+  that the web app itself does not depend on. Its storage is separate from the browser's.
+
 ## Out of scope
 
 - Reading the memo app automatically or on a schedule.
