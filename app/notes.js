@@ -71,6 +71,62 @@ function noteRow(note) {
     note.keywords?.length ? h('small', { className: 'tagline', textContent: note.keywords.map(k => '#' + k).join(' ') }) : null));
 }
 
+// A note as text only, so reading it cannot change it.
+async function noteView(id) {
+  const note = await getNote(id);
+  if (!note) return notesScreen();
+  const all = await allNotes();
+  const works = await allWorks();
+  const find = other => all.find(n => n.id === other);
+  const noteLink = n => h('a', { href: '#/note/' + n.id, textContent: n.title || '제목 없음' });
+  const parts = [];
+  const section = (label, ...nodes) => { if (nodes.length) parts.push(h('h3', { textContent: label }), ...nodes); };
+  const text = value => h('p', { textContent: value.trim() });
+  const links = (label, notes) => section(label, ...(notes.length ? [h('ul', { className: 'usedin' }, ...notes.map(n => h('li', {}, noteLink(n))))] : []));
+
+  for (const [key, label] of NOTE_FORMS[note.kind]?.fields ?? []) if (note.fields?.[key]?.trim()) section(label, text(note.fields[key]));
+  if (note.kind === '세계관') {
+    links('상위 세계관', [find(note.parent)].filter(Boolean));
+    links('이 세계를 바탕으로 한 세계', all.filter(n => n.kind === '세계관' && n.parent === id));
+    const factions = note.factions ?? [];
+    const name = f => f.name || '이름 없음';
+    section('세력과 집단', ...factions.flatMap(f => [h('h4', { textContent: name(f) }), ...(f.desc ? [text(f.desc)] : []),
+      ...(f.rels ?? []).map(r => [r.type, factions.find(o => o.id === r.to)]).filter(([, to]) => to).map(([type, to]) => h('small', { textContent: `${type} → ${name(to)}` }))]));
+    if (!factions.length && note.fields?.groups?.trim()) section('세력과 집단', text(note.fields.groups));
+    links('이 세계의 인물', all.filter(n => n.kind === '캐릭터' && n.worlds?.includes(id)));
+  }
+  if (note.kind === '캐릭터') {
+    links('원작 인물', [find(note.origin)].filter(Boolean));
+    links('이 인물의 패러디', all.filter(n => n.kind === '캐릭터' && n.origin === id));
+    links('소속 세계관', (note.worlds ?? []).map(find).filter(Boolean));
+    const rels = (note.relations ?? []).filter(r => find(r.to));
+    section('관계', ...(rels.length ? [h('ul', { className: 'usedin' }, ...rels.map(r => h('li', {}, noteLink(find(r.to)),
+      h('small', { textContent: [REL_DIRS.find(([dir]) => dir === (r.dir ?? legacyDir(r.type)))?.[1], r.label].filter(Boolean).join(' ') }))))] : []));
+  }
+  for (const part of note.parts ?? []) {
+    section(part.title || '파트', ...(part.desc ? [text(part.desc)] : []), ...part.blocks.flatMap(block => {
+      const work = works.find(w => w.id === block.read?.work);
+      const linked = (block.links ?? []).map(find).filter(Boolean);
+      return [h('h4', { textContent: block.title || '제목 없는 블록' }), ...(block.body.trim() ? [text(block.body)] : []),
+        ...(linked.length ? [h('div', { className: 'tags' }, ...linked.map(noteLink))] : []),
+        ...(work ? [h('a', { href: '#/work/' + work.id, textContent: '원고 · ' + work.title })] : [])];
+    }));
+  }
+  links('쓰인 플롯', all.filter(n => n.id !== id && n.parts?.some(p => p.blocks.some(b => b.links?.includes(id)))));
+  if (note.kind !== '플롯' && note.body.trim()) {
+    if (note.kind === '기타') parts.push(text(note.body)); else section('메모', text(note.body));
+  }
+
+  return [
+    backLink(header(note.kind, '#/notes', link('편집', `#/note/${id}/edit`, 'button plain')), '#/notes'),
+    h('article', { className: 'sheet noteview' },
+      note.image ? h('img', { src: note.image, alt: '' }) : null,
+      h('h2', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
+      note.keywords?.length ? h('small', { textContent: note.keywords.map(k => '#' + k).join(' ') }) : null,
+      ...parts),
+  ];
+}
+
 let noteQuery = '';
 let noteSearchOpen = false;
 let noteTags = new Set(); // keywords picked in the search, all of which a note must have

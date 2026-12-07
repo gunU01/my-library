@@ -1,6 +1,6 @@
 # 012 Note view mode
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -26,13 +26,15 @@ and a stray touch can change the text.
 
 ## Acceptance criteria
 
-- [ ] 1. Tapping a note shows its content with no input boxes.
-- [ ] 2. A note of each kind shows everything that was filled in and nothing empty.
-- [ ] 3. "편집", change, save: view mode shows the change.
-- [ ] 4. "+" opens the form directly.
-- [ ] 5. Back from view mode returns to the previous screen in one step, also after editing.
-- [ ] 6. Links to other notes open them in view mode.
+- [x] 1. Tapping a note shows its content with no input boxes.
+- [x] 2. A note of each kind shows everything that was filled in and nothing empty.
+- [x] 3. "편집", change, save: view mode shows the change.
+- [x] 4. "+" opens the form directly.
+- [x] 5. Back from view mode returns to the previous screen in one step, also after editing.
+- [x] 6. Links to other notes open them in view mode.
 
 ## Open questions
 
 None.
+
+Checked in the browser with made-up notes.

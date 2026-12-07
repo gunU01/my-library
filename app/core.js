@@ -70,6 +70,13 @@ const button = (label, onclick, className = '') => h('button', { type: 'button',
 const link = (label, href, className = 'button') => h('a', { textContent: label, href, className });
 const header = (title, back, ...extra) => h('header', {}, back ? link('‹', back) : null, h('h1', { textContent: title }), ...extra);
 const go = hash => { location.hash = hash; };
+// A back button that returns to the screen this one was opened from; `fallback` when there is none.
+function backLink(bar, fallback) {
+  const back = bar.querySelector('a');
+  back.href = fallback;
+  back.onclick = event => { if (trail.length > 1) { event.preventDefault(); history.back(); } };
+  return bar;
+}
 
 function toast(message) {
   document.querySelectorAll('.toast').forEach(old => old.remove());

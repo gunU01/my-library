@@ -36,7 +36,7 @@ async function render() {
   else if (screen === 'collect') nodes = await collectScreen();
   else if (screen === 'notes') nodes = await notesScreen();
   else if (screen === 'map') nodes = await mapScreen();
-  else if (screen === 'note' && workId) nodes = await noteForm(workId);
+  else if (screen === 'note' && workId) nodes = workId === 'new' || episodeId === 'edit' ? await noteForm(workId) : await noteView(workId);
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
   else if (screen === 'add' && work) nodes = episodeForm(work);

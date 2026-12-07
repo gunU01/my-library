@@ -323,6 +323,14 @@ dialog.blockdialog { max-height: 88vh; overflow-y: auto; }
 .linkpick button.choicebox { min-height: 40px; padding: 4px 12px; font-size: 13px; }
 ul.usedin li a { padding: 10px 2px; font-size: 13px; color: var(--accent); }
 
+.noteview { padding-top: 16px; padding-bottom: 24px; overflow-wrap: anywhere; line-height: 1.7; }
+.noteview h2 { margin: 0 0 4px; font-size: 20px; }
+.noteview h3 { margin: 22px 0 6px; font-size: 12px; color: var(--sub); }
+.noteview h4 { margin: 12px 0 2px; font-size: 15px; }
+.noteview p { margin: 4px 0; white-space: pre-wrap; }
+.noteview small { display: block; color: var(--sub); }
+.noteview img { width: 96px; border-radius: 12px; }
+
 .blocktools { display: flex; align-items: center; gap: 2px; margin-bottom: 8px; }
 .blocktools .hint { flex: 1; margin: 0; }
 dialog.ask .blocktools button { min-height: 36px; padding: 4px 10px; background: transparent; font-size: 13px; color: var(--sub); }
