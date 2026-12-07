@@ -481,6 +481,7 @@ async function noteForm(id) {
     const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
     if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length && !factions.length) { toast('제목이나 내용을 적어주세요.'); return false; }
     const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
+    if (note?.source) saved.source = note.source;
     if (pinned) saved.pinned = true;
     if (worldIds.size) saved.worlds = [...worldIds];
     const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));

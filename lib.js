@@ -145,6 +145,31 @@ function mergeWorks(current, incoming, approved = []) {
 }
 
 // An id names a file in the repository and a key in merged objects, so these would lose data.
+// A memo app's text file name, without the date and time it adds when saving.
+const noteTitle = name => name.replace(/\.txt$/i, '').replace(/_\d{6}_\d{6}$/, '').trim();
+
+// What importing memo files does to the notes. A note is changed only while it still has the title
+// and text it was imported with, so nothing written here is lost. `mark` is Sync.episodeMark.
+function planImport(notes, files, mark) {
+  const clean = files.map(f => ({ title: f.title, body: f.body.replace(/\r\n?/g, '\n').trimEnd() }));
+  const sameTitle = new Map();
+  for (const { title } of clean) sameTitle.set(title, (sameTitle.get(title) ?? 0) + 1);
+  const seen = new Set();
+  const plan = { add: [], update: [], skipped: 0 };
+  for (const { title, body } of clean) {
+    const source = { title, mark: mark({ title, text: body }) };
+    if (!body || seen.has(source.mark) || notes.some(n => n.source?.mark === source.mark || (n.title === title && n.body === body))) {
+      plan.skipped++;
+      continue;
+    }
+    seen.add(source.mark);
+    const untouched = notes.filter(n => n.source?.title === title && mark({ title: n.title, text: n.body }) === n.source.mark);
+    if (sameTitle.get(title) === 1 && untouched.length === 1) plan.update.push({ ...untouched[0], body, source });
+    else plan.add.push({ title, body, kind: '기타', source });
+  }
+  return plan;
+}
+
 const isSafeId = id => typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__';
 
 function isBackup(data) {
@@ -281,4 +306,4 @@ function visit(trail, hash) {
   return { trail: [...trail, hash], move: 'forward' };
 }
 
-if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
