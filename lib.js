@@ -170,7 +170,8 @@ function planImport(notes, files, mark) {
   return plan;
 }
 
-const isSafeId = id => typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__';
+// A function declaration, not a const: sync.js reads it from globalThis.
+function isSafeId(id) { return typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__'; }
 
 function isBackup(data) {
   const str = v => typeof v === 'string';
