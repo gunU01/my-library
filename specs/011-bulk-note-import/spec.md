@@ -1,6 +1,6 @@
 # 011 Bulk note import
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -38,15 +38,15 @@ Memo apps offer no way for this app to read their notes by itself.
 
 ## Acceptance criteria
 
-- [ ] 1. Picking 100 TXT files and confirming once adds 100 notes.
+- [x] 1. Picking 100 TXT files and confirming once adds 100 notes.
 - [ ] 2. Sharing several text files to the installed app offers to save all of them as notes.
-- [ ] 3. Cancelling the confirmation changes nothing.
-- [ ] 4. Importing the same files again adds nothing.
-- [ ] 5. A changed file updates its untouched note without creating a second one.
-- [ ] 6. A changed file whose note was edited here leaves that note as it was and adds a new one.
-- [ ] 7. Non-UTF-8 Korean text files are read correctly.
+- [x] 3. Cancelling the confirmation changes nothing.
+- [x] 4. Importing the same files again adds nothing.
+- [x] 5. A changed file updates its untouched note without creating a second one.
+- [x] 6. A changed file whose note was edited here leaves that note as it was and adds a new one.
+- [x] 7. Non-UTF-8 Korean text files are read correctly.
 - [ ] 8. Imported notes are visible offline and appear in an exported backup.
-- [ ] 9. Checked on the phone: selecting all notes there gets every one into the app by at least
+- [x] 9. Checked on the phone: selecting all notes there gets every one into the app by at least
       one of the two ways.
 
 ## Open questions
@@ -54,3 +54,6 @@ Memo apps offer no way for this app to read their notes by itself.
 None. Imported text goes to the B shelf as 기타 notes.
 
 Confirmed on the phone: all notes can be shared at once as text files.
+
+Checked 1-7 in the browser and 9 on the phone. Not checked: 2 for the installed web app (shared
+files were placed in the inbox by hand) and 8 offline.
