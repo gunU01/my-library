@@ -25,11 +25,22 @@ async function shareScreen() {
     go('#/add/' + work.id);
   };
 
+  const saveAll = async () => {
+    try {
+      if (!await importNotes(items.map(i => ({ title: noteTitle(i.title), body: i.text })))) return;
+      for (const i of items) await removeShared(i.key);
+      go('#/notes');
+    } catch (error) {
+      alert('노트를 저장하지 못했습니다: ' + error.message);
+    }
+  };
+
   return [
     header('공유받은 글', '#/'),
+    h('div', { className: 'row' }, button(`${items.length}개 모두 노트로 저장`, saveAll, 'primary grow')),
     items.length > 1 ? h('p', { className: 'hint', textContent: `${items.length}개 중 첫 번째 글입니다.` }) : null,
     h('p', { className: 'summary preview', textContent: [item.title, item.text.slice(0, 200)].filter(Boolean).join('\n') }),
-    h('p', { className: 'hint', textContent: works.length ? '넣을 작품을 선택하세요. 확인하고 저장할 수 있습니다.' : '작품을 먼저 만드세요. 만든 뒤 내 서재 첫 화면에서 이 글을 다시 열 수 있습니다.' }),
+    h('p', { className: 'hint', textContent: works.length ? '회차로 넣으려면 작품을 선택하세요. 확인하고 저장할 수 있습니다.' : '작품을 먼저 만드세요. 만든 뒤 내 서재 첫 화면에서 이 글을 다시 열 수 있습니다.' }),
     h('div', { className: 'row' }, ...works.map(w => button(w.title, choose(w), 'grow'))),
     h('div', { className: 'row' },
       link('+ 새 작품', '#/new'),
