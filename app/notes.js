@@ -73,6 +73,7 @@ function noteRow(note) {
 
 // A note as text only, so reading it cannot change it.
 async function noteView(id) {
+  pager = null;
   const note = await getNote(id);
   if (!note) return notesScreen();
   const all = await allNotes();
@@ -117,13 +118,24 @@ async function noteView(id) {
     if (note.kind === '기타') parts.push(text(note.body)); else section('메모', text(note.body));
   }
 
+  const article = h('article', { className: 'noteview' },
+    note.image ? h('img', { src: note.image, alt: '' }) : null,
+    h('h2', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
+    note.keywords?.length ? h('small', { textContent: note.keywords.map(k => '#' + k).join(' ') }) : null,
+    ...parts);
+  const view = h('div', { className: 'pager' }, article);
+  const number = h('output', { className: 'pagenumber', ariaLabel: '페이지' });
+  // The same pages as the work reader; the place is kept under the note's id.
+  const controller = createPager(view, article, number, note, (page, count) => { number.hidden = count < 2; });
+  const advance = direction => { controller.turn(direction); };
+  const surface = h('div', { className: 'surface' }, view, number);
+  turnGestures(surface, controller, zone => { if (zone) advance(zone); });
+  pager = { ...controller, advance, view };
+
   return [
-    backLink(header(note.kind, '#/notes', link('편집', `#/note/${id}/edit`, 'button plain')), '#/notes'),
-    h('article', { className: 'sheet noteview' },
-      note.image ? h('img', { src: note.image, alt: '' }) : null,
-      h('h2', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
-      note.keywords?.length ? h('small', { textContent: note.keywords.map(k => '#' + k).join(' ') }) : null,
-      ...parts),
+    h('div', { className: 'reading notepages' },
+      surface,
+      h('div', { className: 'topbar' }, backLink(header(note.kind, '#/notes', link('편집', `#/note/${id}/edit`, 'button plain')), '#/notes'))),
   ];
 }
 

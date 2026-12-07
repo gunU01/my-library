@@ -16,7 +16,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `map.js` | `mapScreen` |
 | `note-form.js` | `noteForm` |
 | `works.js` | `workScreen` `workForm` `shrinkImage` `episodeForm` |
-| `reader.js` | `readScreen` `createPager` `episodeList` |
+| `reader.js` | `readScreen` `createPager` `turnGestures` `episodeList` |
 | `search.js` | `searchScreen` `keywordTable` `tabFor` `fadeMore` `episodeText` |
 | `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, memo import `importNotes`, backup `exportBackup`, TXT and backup input handlers |
 | `lock.js` | `enterApp` `lockScreen` `passphraseScreen` |

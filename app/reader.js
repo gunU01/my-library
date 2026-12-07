@@ -75,6 +75,45 @@ function episodeList(work, episode, open) {
   rows[work.episodes.indexOf(episode)].scrollIntoView({ block: 'center' });
 }
 
+// Swipes and taps on a paged text. `tap` gets -1, 0 or 1 for the left, middle or right.
+function turnGestures(surface, controller, tap) {
+  let down = null;
+  let swiped = false;
+  let dragging = false;
+  const release = () => {
+    if (dragging) controller.settle(); // back to its page; a turn then carries on from where the finger left it
+    down = null;
+    dragging = false;
+  };
+  surface.onpointerdown = event => { down = { x: event.clientX, y: event.clientY }; swiped = false; };
+  surface.onpointermove = event => {
+    if (!down || still()) return;
+    if (!event.buttons) return release(); // a mouse let go outside the page
+    const dx = event.clientX - down.x;
+    if (!dragging) {
+      if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(event.clientY - down.y) || String(getSelection())) return;
+      dragging = swiped = true; // a drag is never a tap
+    }
+    controller.drag(dx);
+  };
+  surface.onpointerup = event => {
+    if (!down) return;
+    const dx = event.clientX - down.x;
+    const far = Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(event.clientY - down.y);
+    release();
+    if (far) { swiped = true; tap(dx < 0 ? 1 : -1); }
+  };
+  surface.onpointercancel = release;
+  surface.onclick = event => {
+    // A link keeps its tap; the end of a swipe over one must not open it.
+    if (event.target.closest('a')) { if (swiped) event.preventDefault(); return; }
+    if (swiped || getSelection().toString()) return;
+    const box = surface.getBoundingClientRect();
+    const third = Math.floor((event.clientX - box.left) / (box.width / 3));
+    tap(third <= 0 ? -1 : third >= 2 ? 1 : 0);
+  };
+}
+
 function readScreen(work, episode) {
   const index = work.episodes.indexOf(episode);
   const open = (target, at) => {
@@ -135,40 +174,8 @@ function readScreen(work, episode) {
     else { app.classList.add('immersed'); advance(zone); }
   }
 
-  let down = null;
-  let swiped = false;
   const surface = h('div', { className: 'surface' }, view, number);
-  let dragging = false;
-  const release = () => {
-    if (dragging) controller.settle(); // back to its page; a turn then carries on from where the finger left it
-    down = null;
-    dragging = false;
-  };
-  surface.onpointerdown = event => { down = { x: event.clientX, y: event.clientY }; swiped = false; };
-  surface.onpointermove = event => {
-    if (!down || still()) return;
-    if (!event.buttons) return release(); // a mouse let go outside the page
-    const dx = event.clientX - down.x;
-    if (!dragging) {
-      if (Math.abs(dx) < 12 || Math.abs(dx) <= Math.abs(event.clientY - down.y) || String(getSelection())) return;
-      dragging = swiped = true; // a drag is never a tap
-    }
-    controller.drag(dx);
-  };
-  surface.onpointerup = event => {
-    if (!down) return;
-    const dx = event.clientX - down.x;
-    const far = Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(event.clientY - down.y);
-    release();
-    if (far) { swiped = true; tap(dx < 0 ? 1 : -1); }
-  };
-  surface.onpointercancel = release;
-  surface.onclick = event => {
-    if (swiped || getSelection().toString()) return;
-    const box = surface.getBoundingClientRect();
-    const third = Math.floor((event.clientX - box.left) / (box.width / 3));
-    tap(third <= 0 ? -1 : third >= 2 ? 1 : 0);
-  };
+  turnGestures(surface, controller, tap);
 
   const tool = (name, label, onclick) => {
     const b = button('', onclick, 'tool');

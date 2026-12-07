@@ -1,6 +1,6 @@
 # 013 Paged note view
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -23,12 +23,14 @@ A long note is read by scrolling. Works are read page by page, notes cannot be.
 
 ## Acceptance criteria
 
-- [ ] 1. A long note is split into pages and none of its text is missing or cut in half.
-- [ ] 2. Swipe, side taps and arrow keys move one page and stop at both ends.
-- [ ] 3. Tapping a link on a page opens it instead of turning the page.
-- [ ] 4. Leaving and reopening a note shows the same page.
-- [ ] 5. A short note is a single page with no page count.
+- [x] 1. A long note is split into pages and none of its text is missing or cut in half.
+- [x] 2. Swipe, side taps and arrow keys move one page and stop at both ends.
+- [x] 3. Tapping a link on a page opens it instead of turning the page.
+- [x] 4. Leaving and reopening a note shows the same page.
+- [x] 5. A short note is a single page with no page count.
 
 ## Open questions
 
 None.
+
+Checked in the browser at phone size with made-up notes, with synthetic taps and swipes.
