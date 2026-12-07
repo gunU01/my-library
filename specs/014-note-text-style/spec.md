@@ -1,6 +1,6 @@
 # 014 Bold and color in notes
 
-Status: Implementing (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -30,7 +30,7 @@ Note text is all one style, so nothing in it can be made to stand out.
 - [x] 3. Existing notes look as before.
 - [x] 4. The list preview, search and copy show no marks.
 - [x] 5. Text with a lone `**` or an unclosed color mark is shown as typed.
-- [ ] 6. Checked on the phone: the bar works together with the keyboard and text selection.
+- [x] 6. Checked on the phone: the bar works together with the keyboard and text selection.
 
 ## Open questions
 
