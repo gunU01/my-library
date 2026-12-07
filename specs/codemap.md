@@ -33,6 +33,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `seal.js` | Access key locking `seal` `open` `isStrongPhrase` |
 | `keywords.js` | Keyword data |
 | `sw.js` | Offline cache, receiving shares `receiveShare` |
+| `android/` | Android shell around the app files: `MainActivity` (`asset` `receive` `deliver` `save`), `build.sh` |
 | `style.css` `index.html` | Styles, entry HTML and Content-Security-Policy |
 
 ## crawler/
