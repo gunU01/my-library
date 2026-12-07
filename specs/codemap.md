@@ -18,7 +18,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `works.js` | `workScreen` `workForm` `shrinkImage` `episodeForm` |
 | `reader.js` | `readScreen` `createPager` `episodeList` |
 | `search.js` | `searchScreen` `keywordTable` `tabFor` `fadeMore` `episodeText` |
-| `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, backup `exportBackup`, TXT and backup input handlers |
+| `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, memo import `importNotes`, backup `exportBackup`, TXT and backup input handlers |
 | `lock.js` | `enterApp` `lockScreen` `passphraseScreen` |
 | `router.js` | `render` `relayout` |
 | `sync-ui.js` | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` `disconnect` |

@@ -71,6 +71,38 @@ txtInput.onchange = async () => {
   }
 };
 
+// Saves memo texts as notes after one confirmation. Resolves false when nothing was decided.
+async function importNotes(files) {
+  const plan = async () => planImport(await allNotes(), files, Sync.episodeMark);
+  const { add, update, skipped } = await plan();
+  if (!add.length && !update.length) { toast('새로 가져올 노트가 없습니다.'); return true; }
+  if (!await ask(`노트 ${add.length}개를 추가하고 ${update.length}개를 갱신합니다. ${skipped}개는 건너뜁니다.`, { ok: '가져오기' })) return false;
+  const done = await locked(async () => {
+    const now = await plan(); // sync may have changed the notes while the question was open
+    const updated = Date.now();
+    const notes = [...now.add.map(n => ({ id: newId(), ...n, updated })), ...now.update.map(n => ({ ...n, updated }))];
+    await run('readwrite', s => { for (const note of notes) s.put(note); return s.count(); }, 'notes');
+    return now;
+  });
+  libraryChanged();
+  navigator.storage?.persist?.();
+  toast(`노트 ${done.add.length}개 추가, ${done.update.length}개 갱신했습니다.`);
+  return true;
+}
+
+noteInput.onchange = async () => {
+  const picked = [...noteInput.files].sort((a, b) => compareNames(a.name, b.name));
+  noteInput.value = '';
+  if (!picked.length) return;
+  try {
+    const files = [];
+    for (const file of picked) files.push({ title: noteTitle(file.name), body: decodeText(await file.arrayBuffer()) });
+    if (await importNotes(files)) await render();
+  } catch (error) {
+    alert('노트를 가져오지 못했습니다: ' + error.message);
+  }
+};
+
 async function exportBackup() {
   const works = await allWorks();
   const notes = await allNotes();

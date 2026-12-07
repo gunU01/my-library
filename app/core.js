@@ -3,6 +3,7 @@
 const app = document.getElementById('app');
 const txtInput = document.getElementById('txt-input');
 const backupInput = document.getElementById('backup-input');
+const noteInput = document.getElementById('note-input');
 
 // ---------- storage ----------
 

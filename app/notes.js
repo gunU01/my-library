@@ -108,6 +108,7 @@ async function notesScreen() {
   find.append(icon('search'));
   find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
   find.setAttribute('aria-pressed', noteSearchOpen);
+  const bring = button('가져오기', () => noteInput.click(), 'plain');
   const list = h('div', {});
   const texts = new Map(); // each note's searchable text, put together once rather than on every letter
   const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
@@ -160,7 +161,7 @@ async function notesScreen() {
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
     oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
-    shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), create),
+    shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), bring, create),
     all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
     all.length && noteSearchOpen ? keyBox : null,
