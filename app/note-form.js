@@ -511,7 +511,11 @@ async function noteForm(id) {
   };
   form.onsubmit = async event => {
     event.preventDefault();
-    if (await persist()) location.replace('#/notes');
+    const savedId = await persist();
+    if (!savedId) return;
+    // Opened from the view screen: step back to it. Otherwise (a new note or a copy) show it in its place.
+    if (trail[trail.length - 2] === '#/note/' + savedId) history.back();
+    else location.replace('#/note/' + savedId);
   };
 
   // The note as plain text, for pasting elsewhere. It reflects what is on the screen, saved or not.
@@ -557,7 +561,7 @@ async function noteForm(id) {
     delete copyOf.pinned;
     await locked(() => saveNote(copyOf));
     toast('복제했습니다.');
-    location.replace('#/note/' + copyOf.id);
+    location.replace(`#/note/${copyOf.id}/edit`);
   }, 'plain');
   const pin = button(pinned ? '★ 고정됨' : '☆ 고정', async () => {
     pinned = !pinned;
@@ -566,5 +570,5 @@ async function noteForm(id) {
     await locked(async () => { const stored = await getNote(noteId); if (stored) await saveNote({ ...stored, pinned: pinned || undefined }); });
   }, 'plain');
   const tools = note ? h('div', { className: 'notetools' }, pin, copy, duplicate, remove) : null;
-  return [header(note ? '노트 수정' : '새 노트', '#/notes'), tools, form];
+  return [backLink(header(note ? '노트 수정' : '새 노트', '#/notes'), note ? '#/note/' + noteId : '#/notes'), tools, form];
 }
