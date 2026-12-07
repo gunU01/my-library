@@ -500,3 +500,19 @@ button.desctoggle { display: flex; width: 100%; justify-content: flex-start; gap
   .desctoggle i { transition: transform .2s ease; }
 }
 .factionnode, .factionline { cursor: pointer; }
+
+/* Bold and color in notes */
+.sb { font-weight: 800; }
+.s-red { color: #ff7b7b; }
+.s-orange { color: #ffb15c; }
+.s-green { color: #7fd47f; }
+.s-blue { color: #6fb1ff; }
+.rich { white-space: pre-wrap; overflow-wrap: anywhere; min-height: 5.5em; padding: 12px 0; line-height: 1.7; user-select: text; cursor: text; }
+.rich.body { min-height: 52vh; }
+.rich.body.memo { min-height: 8em; }
+.sheet .rich.field { border-bottom: 1px solid var(--line); }
+.blocksheet .rich { background: #232323; border-radius: 10px; padding: 12px; min-height: 8em; }
+.rich:empty::before { content: attr(data-empty); color: var(--sub); }
+.stylebar { position: fixed; z-index: 30; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; background: #2a2a2a; border-radius: 12px; box-shadow: 0 6px 20px #0008; }
+.stylebar button { min-width: 44px; min-height: 40px; padding: 0 10px; white-space: nowrap; }
+.stylebar button.dot::before { content: ''; display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: currentColor; vertical-align: middle; }

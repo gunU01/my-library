@@ -13,6 +13,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
 | `notes.js` | `notesScreen` `noteRow` `notePreview` `noteText` `noteView` |
+| `rich.js` | Bold and color in notes `styled` `richBox` `selected` |
 | `map.js` | `mapScreen` |
 | `note-form.js` | `noteForm` |
 | `works.js` | `workScreen` `workForm` `shrinkImage` `episodeForm` |
@@ -28,7 +29,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 
 | File | Contents |
 | --- | --- |
-| `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `isSafeId` `newCollected` `collectedWork`, screen change direction `visit`, memo import `noteTitle` `planImport`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, page math for the reader |
+| `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `isSafeId` `newCollected` `collectedWork`, screen change direction `visit`, memo import `noteTitle` `planImport`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, note text marks `parseMarks` `writeMarks` `styleRuns` `plainStyle`, page math for the reader |
 | `sync.js` | Merging `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, drafts `episodeMark` `changedSince`, GitHub `githubApi` `blobSha` `syncOnce` |
 | `seal.js` | Access key locking `seal` `open` `isStrongPhrase` |
 | `keywords.js` | Keyword data |

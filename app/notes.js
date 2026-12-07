@@ -61,7 +61,7 @@ function notePreview(note) {
   }
   const texts = Object.values(NOTE_FORMS).flatMap(f => f.fields).map(([key]) => note.fields?.[key]);
   const first = [...texts, note.body].find(t => t?.trim());
-  return first ? first.trim().split('\n')[0] : '';
+  return first ? plainStyle(first).trim().split('\n')[0] : '';
 }
 
 function noteRow(note) {
@@ -82,7 +82,7 @@ async function noteView(id) {
   const noteLink = n => h('a', { href: '#/note/' + n.id, textContent: n.title || '제목 없음' });
   const parts = [];
   const section = (label, ...nodes) => { if (nodes.length) parts.push(h('h3', { textContent: label }), ...nodes); };
-  const text = value => h('p', { textContent: value.trim() });
+  const text = value => h('p', {}, ...styled(value.trim()));
   const links = (label, notes) => section(label, ...(notes.length ? [h('ul', { className: 'usedin' }, ...notes.map(n => h('li', {}, noteLink(n))))] : []));
 
   for (const [key, label] of NOTE_FORMS[note.kind]?.fields ?? []) if (note.fields?.[key]?.trim()) section(label, text(note.fields[key]));
@@ -148,7 +148,7 @@ function noteText(note, names) {
   return [note.title, note.body, ...(note.keywords ?? []), ...Object.values(note.fields ?? {}),
     ...(note.parts ?? []).flatMap(part => [part.title, part.desc, ...part.blocks.flatMap(block => [block.title, block.body, ...block.links.map(id => names.get(id))])]),
     ...(note.factions ?? []).flatMap(f => [f.name, f.desc])]
-    .filter(Boolean).join('\n').toLowerCase();
+    .filter(Boolean).map(plainStyle).join('\n').toLowerCase();
 }
 
 async function notesScreen() {

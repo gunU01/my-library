@@ -337,12 +337,12 @@ async function noteForm(id) {
   const drawPlot = () => {
     const card = (part, block) => h('button', { type: 'button', className: 'block', onclick: () => openBlock(part, block) },
       h('strong', { textContent: block.title || '제목 없는 블록' }),
-      h('span', { textContent: block.body.trim().split('\n')[0] }),
+      h('span', { textContent: plainStyle(block.body).trim().split('\n')[0] }),
       block.links.map(known).filter(Boolean).length
         ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => n.title || '제목 없음').join(' · ') }) : null,
       works.some(w => w.id === block.read?.work) ? h('small', { className: 'readmark', textContent: '원고 · ' + works.find(w => w.id === block.read.work).title }) : null);
     const blocks = parts.reduce((sum, part) => sum + part.blocks.length, 0);
-    const letters = parts.reduce((sum, part) => sum + part.blocks.reduce((n, block) => n + block.body.length, 0), 0);
+    const letters = parts.reduce((sum, part) => sum + part.blocks.reduce((n, block) => n + plainStyle(block.body).length, 0), 0);
     const allFolded = parts.length > 0 && parts.every(part => collapsed.has(part.id));
     const part = (part, at) => h('section', { className: 'part' },
       h('div', { className: 'parthead' },
@@ -548,7 +548,7 @@ async function noteForm(id) {
       lines.push('');
     }
     if (body.value.trim() && kind !== '플롯') lines.push(kind === '기타' ? '' : '[메모]', body.value.trim());
-    return lines.join('\n').trim();
+    return plainStyle(lines.join('\n')).trim();
   };
   const copy = button('복사', async () => {
     try { await navigator.clipboard.writeText(asText()); toast('텍스트로 복사했습니다.'); } catch { toast('복사하지 못했습니다.'); }

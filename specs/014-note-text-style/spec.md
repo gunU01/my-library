@@ -1,6 +1,6 @@
 # 014 Bold and color in notes
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Implementing (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -24,12 +24,12 @@ Note text is all one style, so nothing in it can be made to stand out.
 
 ## Acceptance criteria
 
-- [ ] 1. Selecting words and pressing "굵게" or a color shows them that way in the edit box and,
+- [x] 1. Selecting words and pressing "굵게" or a color shows them that way in the edit box and,
       after saving, on the view screen.
-- [ ] 2. Pressing the same button again, or "지우기", returns them to plain text.
-- [ ] 3. Existing notes look as before.
-- [ ] 4. The list preview, search and copy show no marks.
-- [ ] 5. Text with a lone `**` or an unclosed color mark is shown as typed.
+- [x] 2. Pressing the same button again, or "지우기", returns them to plain text.
+- [x] 3. Existing notes look as before.
+- [x] 4. The list preview, search and copy show no marks.
+- [x] 5. Text with a lone `**` or an unclosed color mark is shown as typed.
 - [ ] 6. Checked on the phone: the bar works together with the keyboard and text selection.
 
 ## Open questions
