@@ -1,7 +1,7 @@
 importScripts('lib.js');
 
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = 'my-library-v131';
+const VERSION = 'my-library-v135';
 const FILES = ['./', 'index.html', 'style.css', 'lib.js', 'keywords.js', 'sync.js', 'seal.js', 'sealed-key.js', 'app/core.js', 'app/collect.js', 'app/library.js', 'app/notes.js', 'app/map.js', 'app/note-form.js', 'app/works.js', 'app/reader.js', 'app/search.js', 'app/files.js', 'app/lock.js', 'app/router.js', 'app/sync-ui.js', 'app/main.js', 'manifest.webmanifest', 'cat.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png',
   'fonts/Pretendard-Regular.woff2', 'fonts/nanum-gothic-korean-400-normal.woff2', 'fonts/nanum-gothic-latin-400-normal.woff2', 'fonts/NanumSquareNeoTTF-bRg.woff2'];
 
