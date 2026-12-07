@@ -145,6 +145,57 @@ function mergeWorks(current, incoming, approved = []) {
 }
 
 // An id names a file in the repository and a key in merged objects, so these would lose data.
+// Bold and color live inside the plain text as **bold** and [red]colored[/red]. Longer runs of
+// asterisks (scene breaks) and unfinished marks stay as typed.
+const MARKS = /(?<!\*)\*\*(?!\*)([\s\S]+?)(?<!\*)\*\*(?!\*)|\[(red|orange|green|blue)\]([\s\S]*?)\[\/\2\]/;
+
+// The text as runs of { text, bold, color }.
+function parseMarks(text, bold = false, color = '') {
+  const found = MARKS.exec(text);
+  if (!found) return text ? [{ text, bold, color }] : [];
+  const [all, strong, name, colored] = found;
+  return [...parseMarks(text.slice(0, found.index), bold, color),
+    ...(name ? parseMarks(colored, bold, name) : parseMarks(strong, true, color)),
+    ...parseMarks(text.slice(found.index + all.length), bold, color)];
+}
+
+// Neighbouring runs that agree on `key`.
+const alike = (runs, key) => runs.reduce((groups, run) => {
+  const last = groups[groups.length - 1];
+  if (last && last[0][key] === run[key]) last.push(run); else groups.push([run]);
+  return groups;
+}, []);
+
+function writeMarks(runs) {
+  return alike(runs.filter(r => r.text), 'color').map(group => {
+    const inner = alike(group, 'bold').map(same => {
+      const text = same.map(r => r.text).join('');
+      return same[0].bold ? `**${text}**` : text;
+    }).join('');
+    return group[0].color ? `[${group[0].color}]${inner}[/${group[0].color}]` : inner;
+  }).join('');
+}
+
+// Applies 'bold', a color or 'none' to the characters from start to end. A style the whole
+// selection already has is taken off.
+function styleRuns(runs, start, end, style) {
+  let at = 0;
+  const pieces = runs.flatMap(run => {
+    const from = at;
+    at += run.text.length;
+    const cuts = [0, start - from, end - from, run.text.length].map(n => Math.max(0, Math.min(run.text.length, n)));
+    return [0, 1, 2].map(i => ({ ...run, text: run.text.slice(cuts[i], cuts[i + 1]), inside: i === 1 })).filter(p => p.text);
+  });
+  const chosen = pieces.filter(p => p.inside);
+  const has = chosen.length > 0 && chosen.every(p => style === 'bold' ? p.bold : p.color === style);
+  return pieces.map(({ inside, ...run }) => !inside ? run
+    : style === 'none' ? { ...run, bold: false, color: '' }
+    : style === 'bold' ? { ...run, bold: !has }
+    : { ...run, color: has ? '' : style });
+}
+
+const plainStyle = text => parseMarks(text).map(r => r.text).join('');
+
 // A memo app's text file name, without the date and time it adds when saving.
 const noteTitle = name => name.replace(/\.txt$/i, '').replace(/_\d{6}_\d{6}$/, '').trim();
 
@@ -307,4 +358,4 @@ function visit(trail, hash) {
   return { trail: [...trail, hash], move: 'forward' };
 }
 
-if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
