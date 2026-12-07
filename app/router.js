@@ -46,7 +46,8 @@ async function render() {
 
   if (seq !== renderSeq) return;
   const reader = screen === 'read' && Boolean(episode);
-  if (!reader) pager = null;
+  const paged = reader || (screen === 'note' && workId !== 'new' && episodeId !== 'edit');
+  if (!paged) pager = null;
   const hash = location.hash || '#/';
   const { trail: walked, move } = visit(trail, hash);
   trail = walked;
@@ -71,7 +72,7 @@ async function render() {
     paintedHash = hash;
     scrollTo({ top: place, behavior: 'instant' });
     if (screen === 'work') app.querySelector('li.episode.current')?.scrollIntoView({ block: 'center', behavior: 'instant' });
-    if (reader) { pager.start(openAt); openAt = null; }
+    if (paged && pager) { pager.start(openAt); openAt = null; }
     if (screen === 'search') {
       for (const word of app.querySelectorAll('.words [aria-pressed="true"]')) {
         const row = word.parentElement;

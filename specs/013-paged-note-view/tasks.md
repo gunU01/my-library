@@ -2,4 +2,4 @@
 
 One task is one commit.
 
-- [ ] 1. Paged note view (criteria 1-5, verify: browser, phone)
+- [x] 1. Paged note view (criteria 1-5, verify: browser, phone)
