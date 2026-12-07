@@ -145,7 +145,8 @@ function mergeWorks(current, incoming, approved = []) {
 }
 
 // An id names a file in the repository and a key in merged objects, so these would lose data.
-const isSafeId = id => typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__';
+// A function declaration, not a const: sync.js reads it from globalThis.
+function isSafeId(id) { return typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__'; }
 
 function isBackup(data) {
   const str = v => typeof v === 'string';
