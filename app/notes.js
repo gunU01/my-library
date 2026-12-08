@@ -256,6 +256,22 @@ async function emptyOldTrash() {
   for (const note of await storedNotes()) if (note.deleted < limit) await locked(() => removeNote(note.id));
 }
 
+// The side menu of the B shelf, like the A shelf's: what is not needed while browsing.
+function openNotesMenu(hasCharacters, trashCount) {
+  const dialog = h('dialog', { className: 'drawer' });
+  const close = () => dialog.close();
+  const closeButton = button('', close, 'plain iconbutton');
+  closeButton.append(icon('close'));
+  closeButton.ariaLabel = '메뉴 닫기';
+  const item = (node, name, title) => { node.append(icon(name), title); return node; };
+  dialog.append(h('div', {},
+    h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
+    hasCharacters ? item(link('', '#/map', 'button menuitem'), 'list', '관계도') : null,
+    item(button('', () => { close(); noteInput.click(); }, 'menuitem'), 'restore', '노트 가져오기'),
+    item(link('', '#/trash', 'button menuitem'), 'trash', trashCount ? `휴지통 ${trashCount}` : '휴지통')));
+  showDialog(dialog);
+}
+
 let noteQuery = '';
 let noteSearchOpen = false;
 let noteTags = new Set(); // keywords picked in the search, all of which a note must have
@@ -297,7 +313,9 @@ async function notesScreen() {
   find.append(icon('search'));
   find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
   find.setAttribute('aria-pressed', noteSearchOpen);
-  const bring = button('가져오기', () => noteInput.click(), 'plain');
+  const menu = button('', () => openNotesMenu(all.some(n => n.kind === '캐릭터'), trashCount), 'plain iconbutton');
+  menu.append(icon('menu'));
+  menu.ariaLabel = '메뉴';
   const list = h('div', {});
   const texts = new Map(); // each note's searchable text, put together once rather than on every letter
   const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
@@ -355,12 +373,11 @@ async function notesScreen() {
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
     oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
-    choosing ? choosing.top : shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), bring, create),
+    choosing ? choosing.top : shelfHeader('B', ...(all.length ? [find] : []), create, menu),
     all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
     all.length && noteSearchOpen ? keyBox : null,
     list,
-    trashCount && !choosing ? link(`휴지통 ${trashCount}`, '#/trash', 'button plain') : null,
     choosing?.bottom,
   ];
 }
