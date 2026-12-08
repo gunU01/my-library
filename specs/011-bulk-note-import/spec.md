@@ -29,6 +29,8 @@ Memo apps offer no way for this app to read their notes by itself.
   shared text files. It needs a build script and the Android SDK, an exception to "no build step"
   that the web app itself does not depend on. Its storage is separate from the browser's.
 
+- An iPhone app (`ios/`) wraps the same files the same way, without receiving shared files.
+
 ## Out of scope
 
 - Reading the memo app automatically or on a schedule.
