@@ -34,10 +34,20 @@ const saveWork = work => run('readwrite', s => s.put(work)).then(libraryChanged)
 const removeWork = id => run('readwrite', s => s.delete(id)).then(libraryChanged);
 
 // The B shelf: loose notes (plot, world, characters). They never mix with the finished works.
-const allNotes = () => run('readonly', s => s.getAll(), 'notes');
+// Sync and backups carry every stored note; screens see only those that are not in the trash.
+const storedNotes = () => run('readonly', s => s.getAll(), 'notes');
+const allNotes = async () => (await storedNotes()).filter(n => !n.deleted);
+const TRASH_DAYS = 30;
 const getNote = id => run('readonly', s => s.get(id), 'notes');
 const saveNote = note => run('readwrite', s => s.put(note), 'notes').then(libraryChanged);
 const removeNote = id => run('readwrite', s => s.delete(id), 'notes').then(libraryChanged);
+// Changes several stored notes in one go: `change` gets each note and returns what to store.
+const changeNotes = (ids, change) => locked(async () => {
+  const picked = (await storedNotes()).filter(n => ids.includes(n.id));
+  await run('readwrite', s => { for (const note of picked) s.put({ ...change(note), updated: Date.now() }); return s.count(); }, 'notes');
+  libraryChanged();
+});
+const trashNotes = ids => changeNotes(ids, note => ({ ...note, deleted: Date.now() }));
 
 // Sync writes in the background, so reading a work and saving it back must not be interrupted.
 // Never wait for the user while holding this.

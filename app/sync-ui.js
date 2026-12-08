@@ -35,7 +35,7 @@ const syncedStore = (name, all) => ({
   }),
 });
 const localLibrary = syncedStore('works', allWorks);
-const localNotes = syncedStore('notes', allNotes);
+const localNotes = syncedStore('notes', storedNotes);
 
 // Where each work was last read lives in this device's own storage; sync carries it between devices.
 const localProgress = {
@@ -72,7 +72,7 @@ async function syncText() {
   if (syncing) return '동기화하는 중이에요.';
   const state = await syncState('readonly', s => s.get('last'));
   const waiting = !Sync.same(keyed(await allWorks()), state?.works ?? {})
-    || (state?.notes !== undefined || (await allNotes()).length) && !Sync.same(keyed(await allNotes()), state?.notes ?? {});
+    || (state?.notes !== undefined || (await storedNotes()).length) && !Sync.same(keyed(await storedNotes()), state?.notes ?? {});
   const problem = status.error ? SYNC_PROBLEMS[status.error] ?? '동기화하지 못했어요. 잠시 뒤 다시 시도합니다.' : '';
   return [problem, waiting ? '아직 올리지 않은 변경이 있어요.' : '', when].filter(Boolean).join(' ');
 }

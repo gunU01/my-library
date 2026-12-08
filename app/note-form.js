@@ -1,12 +1,18 @@
 // ---------- note editing ----------
 
 async function noteForm(id) {
-  const note = id === 'new' ? null : await getNote(id);
-  if (id !== 'new' && !note) return notesScreen();
+  const existing = id === 'new' ? null : await getNote(id);
+  if (id !== 'new' && (!existing || existing.deleted)) return notesScreen();
+  // What was typed and not saved comes back, together with the note as it was when typing began.
+  const draftKey = 'notedraft:' + id;
+  const draft = load(draftKey, null);
+  const base = draft ? draft.base : existing;
+  const note = draft?.note ?? existing;
   let kind = note?.kind ?? (NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : NOTE_KINDS[0]);
   // Text typed under one kind stays while the kind is switched back and forth.
   const values = { ...note?.fields };
   const all = await allNotes();
+  const trashed = new Set((await storedNotes()).filter(n => n.deleted).map(n => n.id));
   const works = (await allWorks()).sort(byTitle);
   const noteId = note?.id ?? newId();
   // Character extras: which worlds the character belongs to, and who they are related to (with a word for it).
@@ -20,7 +26,7 @@ async function noteForm(id) {
   // Saves first, then leaves for another screen.
   const saveAndGo = async hash => {
     if (!await persist()) return;
-    if (!note) history.replaceState(null, '', '#/note/' + noteId); // coming back opens this note, not a second new one
+    if (!existing) history.replaceState(null, '', '#/note/' + noteId); // coming back opens this note, not a second new one
     go(hash);
   };
   const openNote = id => saveAndGo('#/note/' + id);
@@ -29,7 +35,7 @@ async function noteForm(id) {
   const parentBox = h('div', {});
   const drawParent = () => {
     const options = all.filter(n => n.kind === '세계관' && n.id !== noteId && n.parent !== noteId);
-    if (!options.some(n => n.id === parentId)) parentId = '';
+    if (!trashed.has(parentId) && !options.some(n => n.id === parentId)) parentId = '';
     const select = h('select', { className: 'readselect', ariaLabel: '상위 세계관', onchange: () => { parentId = select.value; drawParent(); } },
       h('option', { value: '', textContent: '없음 (원작이거나 독립된 세계)' }), ...options.map(n => h('option', { value: n.id, textContent: n.title || '제목 없음' })));
     select.value = parentId;
@@ -59,7 +65,7 @@ async function noteForm(id) {
       h('label', { className: 'field', textContent: '키워드' }),
       h('div', { className: 'tags' }, ...keywords.map(word => button(`#${word} ✕`, async event => { await leave(event.target); toggleKeyword(word); }, 'chip'))),
       own,
-      keywordPick);
+      rows.length ? keywordPick : '');
     keywordPick.replaceChildren(h('summary', { textContent: '키워드 골라 넣기' }),
       ...rows.map(([group, words]) => h('div', { className: 'kwrow' }, h('b', { textContent: group }),
         h('div', { className: 'words' }, ...words.split(' ').map(word => {
@@ -97,7 +103,7 @@ async function noteForm(id) {
       : [h('p', { className: 'hint', textContent: '세계관 노트를 먼저 만들면 여기서 고를 수 있어요.' })]));
     const worldsOf = n => (n.worlds ?? []).map(w => all.find(x => x.id === w)?.title).filter(Boolean).join(', ');
     const originOptions = otherCharacters.filter(n => n.origin !== noteId);
-    if (!originOptions.some(n => n.id === originId)) originId = '';
+    if (!trashed.has(originId) && !originOptions.some(n => n.id === originId)) originId = '';
     const originSelect = h('select', { className: 'readselect', ariaLabel: '원작 인물', onchange: () => { originId = originSelect.value; drawCharacter(); } },
       h('option', { value: '', textContent: '없음 (원작 인물이거나 새 인물)' }),
       ...originOptions.map(n => h('option', { value: n.id, textContent: (n.title || '제목 없음') + (worldsOf(n) ? ` · ${worldsOf(n)}` : '') })));
@@ -266,6 +272,7 @@ async function noteForm(id) {
     if (j >= 0 && j < list.length) [list[i], list[j]] = [list[j], list[i]];
   };
 
+  let openCommit = null;
   const openBlock = (part, block) => {
     const dialog = h('dialog', { className: 'ask blockdialog' });
     const name = h('input', { type: 'text', className: 'subtitle', value: block.title, placeholder: '블록 제목' });
@@ -305,6 +312,7 @@ async function noteForm(id) {
       Object.assign(block, { title: name.value.trim(), body: text.value, links: [...links] });
       if (read.work) block.read = { ...read }; else delete block.read;
     };
+    openCommit = commit;
     let step = 0;
     let removed = false;
     dialog.append(h('div', { className: 'blocksheet' },
@@ -323,6 +331,7 @@ async function noteForm(id) {
       h('label', { className: 'field', textContent: '원고 연결 (A 보관함 작품)' }), workSelect, episodeSelect, openRead,
       h('div', { className: 'row' }, button('확인', () => dialog.close(), 'primary grow'))));
     showDialog(dialog, () => {
+      openCommit = null;
       const at = part.blocks.indexOf(block);
       if (removed) part.blocks.splice(at, 1);
       else {
@@ -430,7 +439,7 @@ async function noteForm(id) {
       }),
       kind === '세계관' ? parentBox : null,
       kind === '세계관' ? factionBox : null,
-      NOTE_KEYWORDS[kind] ? keywordBox : null,
+      keywordBox,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
       asked ? button(asking ? '질문 닫기' : '질문으로 채우기', async () => {
         if (asking) await leave(box.querySelector('.question'));
@@ -467,9 +476,10 @@ async function noteForm(id) {
   const mark = () => kindButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === kind));
   mark();
   draw();
-  const remove = note ? button('삭제', async () => {
-    if (!await ask(`"${note.title || '제목 없음'}" 노트를 지울까요?${syncNote()}`, { ok: '지우기', danger: true })) return;
-    await locked(() => removeNote(note.id));
+  const remove = existing ? button('삭제', async () => {
+    if (!await ask(`"${existing.title || '제목 없음'}" 노트를 휴지통으로 옮길까요? ${TRASH_DAYS}일 뒤 완전히 지워집니다.${syncNote()}`, { ok: '옮기기', danger: true })) return;
+    finish();
+    await trashNotes([existing.id]);
     location.replace('#/notes');
   }, 'plain remove') : null;
   const form = h('form', {},
@@ -477,35 +487,41 @@ async function noteForm(id) {
     h('div', { className: 'sheet' }, box),
     h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' }))));
   // Saves the note as it stands. Also used before jumping to a manuscript, so nothing typed is lost.
-  const persist = async () => {
+  const build = () => {
+    openCommit?.(); // an open plot block holds its own text until it closes
     const fields = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
-    if (!title.value.trim() && !body.value.trim() && !Object.keys(fields).length && !parts.length && !factions.length) { toast('제목이나 내용을 적어주세요.'); return false; }
     const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
     if (note?.source) saved.source = note.source;
     if (pinned) saved.pinned = true;
     if (worldIds.size) saved.worlds = [...worldIds];
-    const kept = relations.filter(r => otherCharacters.some(n => n.id === r.to));
+    const kept = relations.filter(r => trashed.has(r.to) || otherCharacters.some(n => n.id === r.to));
     if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}), dir: r.dir }));
     if (portrait && kind === '캐릭터') saved.image = portrait;
     if (kind === '세계관' && parentId) saved.parent = parentId;
     if (kind === '캐릭터' && originId) saved.origin = originId;
-    if (keywords.length && NOTE_KEYWORDS[kind]) saved.keywords = keywords;
+    if (keywords.length) saved.keywords = keywords;
     if (Object.keys(fields).length) saved.fields = fields;
     if (parts.length) saved.parts = parts;
     // Kept under every kind, like plot parts: switching the kind must not throw the text away.
     const named = factions.filter(f => f.name.trim() || f.desc.trim());
     const alive = new Set(named.map(f => f.id));
     if (named.length) saved.factions = named.map(f => ({ id: f.id, name: f.name.trim(), desc: f.desc.trim(), rels: f.rels.filter(r => alive.has(r.to)).map(({ to, type }) => ({ to, type })) }));
+    return saved;
+  };
+  const persist = async () => {
+    const saved = build();
+    if (!saved.title && !saved.body.trim() && !saved.fields && !saved.parts && !saved.factions) { toast('제목이나 내용을 적어주세요.'); return false; }
     let keptBoth = false;
     await locked(async () => {
       // Another device may have changed this note while it was open here: keep both versions.
-      const current = note && await getNote(noteId);
+      const current = base && await getNote(noteId);
       const content = n => ({ ...n, pinned: undefined, updated: undefined });
-      keptBoth = Boolean(current) && !Sync.same(content(current), content(note)) && !Sync.same(content(current), content(saved));
+      keptBoth = Boolean(current) && !Sync.same(content(current), content(base)) && !Sync.same(content(current), content(saved));
       if (keptBoth) Object.assign(saved, { id: newId(), title: `${saved.title} (충돌 사본)` });
       await saveNote(saved);
     });
     if (keptBoth) alert('수정하는 동안 다른 기기에서도 이 노트가 바뀌었어요. 두 글을 모두 남겼습니다.');
+    finish();
     navigator.storage?.persist?.();
     return saved.id;
   };
@@ -523,7 +539,7 @@ async function noteForm(id) {
     const nameOf = id => all.find(n => n.id === id)?.title || '제목 없음';
     const lines = [`${title.value.trim() || '제목 없음'} (${kind})`, ''];
     for (const [key, label] of NOTE_FORMS[kind].fields) if (values[key]?.trim()) lines.push(`[${label}]`, values[key].trim(), '');
-    if (keywords.length && NOTE_KEYWORDS[kind]) lines.push('[키워드]', keywords.map(k => '#' + k).join(' '), '');
+    if (keywords.length) lines.push('[키워드]', keywords.map(k => '#' + k).join(' '), '');
     if (kind === '세계관' && parentId) lines.push('[상위 세계관]', titleOf(parentId), '');
     if (kind === '캐릭터' && originId) lines.push('[원작 인물]', titleOf(originId), '');
     if (kind === '세계관' && factions.length) {
@@ -569,6 +585,38 @@ async function noteForm(id) {
     // Only the pin is saved here; text still being typed waits for 저장.
     await locked(async () => { const stored = await getNote(noteId); if (stored) await saveNote({ ...stored, pinned: pinned || undefined }); });
   }, 'plain');
-  const tools = note ? h('div', { className: 'notetools' }, pin, copy, duplicate, remove) : null;
-  return [backLink(header(note ? '노트 수정' : '새 노트', '#/notes'), note ? '#/note/' + noteId : '#/notes'), tools, form];
+  // The draft: written while the form is open, removed once the note is saved or thrown away.
+  const asKept = () => { const { updated, ...rest } = build(); return JSON.stringify(rest); };
+  let untouched = null;
+  let timer = 0;
+  let over = false;
+  const keep = () => {
+    if (over || !form.isConnected) return;
+    if (!draft && asKept() === untouched) drop(draftKey);
+    else store(draftKey, { note: build(), base });
+  };
+  function finish() {
+    over = true;
+    clearInterval(timer);
+    removeEventListener('hashchange', keep);
+    document.removeEventListener('visibilitychange', keep);
+    drop(draftKey);
+  }
+  setTimeout(() => {
+    untouched = asKept();
+    let shown = false;
+    timer = setInterval(() => {
+      if (form.isConnected) { shown = true; keep(); } else if (shown) { clearInterval(timer); removeEventListener('hashchange', keep); document.removeEventListener('visibilitychange', keep); }
+    }, 1000);
+    addEventListener('hashchange', keep);
+    document.addEventListener('visibilitychange', keep);
+  });
+  const restored = draft ? h('div', { className: 'row draftnote' }, h('p', { className: 'hint grow', textContent: '저장하지 않은 글을 불러왔어요.' }),
+    button('버리기', async () => {
+      if (!await ask('저장하지 않은 글을 버릴까요?', { ok: '버리기', danger: true })) return;
+      finish();
+      await render();
+    }, 'plain')) : null;
+  const tools = existing ? h('div', { className: 'notetools' }, pin, copy, duplicate, remove) : null;
+  return [backLink(header(existing ? '노트 수정' : '새 노트', '#/notes'), existing ? '#/note/' + noteId : '#/notes'), restored, tools, form];
 }

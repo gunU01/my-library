@@ -2,7 +2,7 @@
 
 // The side menu holds what is not needed while browsing: new work, backup, help.
 async function openMenu(works) {
-  const notes = await allNotes();
+  const notes = await storedNotes();
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
   const closeButton = button('', close, 'plain iconbutton');
