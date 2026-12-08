@@ -9,10 +9,10 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 
 | File | Functions |
 | --- | --- |
-| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
+| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
 | `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
-| `notes.js` | `notesScreen` `noteRow` `notePreview` `noteText` `noteView` |
+| `notes.js` | `notesScreen` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` |
 | `rich.js` | Bold and color in notes `styled` `richBox` `selected` |
 | `map.js` | `mapScreen` |
 | `note-form.js` | `noteForm` |

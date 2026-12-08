@@ -214,7 +214,7 @@ function planImport(notes, files, mark) {
       continue;
     }
     seen.add(source.mark);
-    const untouched = notes.filter(n => n.source?.title === title && mark({ title: n.title, text: n.body }) === n.source.mark);
+    const untouched = notes.filter(n => !n.deleted && n.source?.title === title && mark({ title: n.title, text: n.body }) === n.source.mark);
     if (sameTitle.get(title) === 1 && untouched.length === 1) plan.update.push({ ...untouched[0], body, source });
     else plan.add.push({ title, body, kind: '기타', source });
   }

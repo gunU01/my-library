@@ -325,11 +325,11 @@ ul.usedin li a { padding: 10px 2px; font-size: 13px; color: var(--accent); }
 
 .notepages .pager { top: calc(68px + env(safe-area-inset-top)); }
 .notepages .pagenumber[hidden] { display: none; }
-.noteview { overflow-wrap: anywhere; line-height: 1.7; }
+.noteview { overflow-wrap: anywhere; }
 .noteview h2, .noteview h3, .noteview h4 { break-after: avoid; }
-.noteview h2 { margin: 0 0 4px; font-size: 20px; }
-.noteview h3 { margin: 22px 0 6px; font-size: 12px; color: var(--sub); }
-.noteview h4 { margin: 12px 0 2px; font-size: 15px; }
+.noteview h2 { margin: 0 0 4px; font-size: 1.5em; }
+.noteview h3 { margin: 22px 0 6px; font-size: .9em; color: var(--sub); }
+.noteview h4 { margin: 12px 0 2px; font-size: 1.1em; }
 .noteview p { margin: 4px 0; white-space: pre-wrap; }
 .noteview small { display: block; color: var(--sub); }
 .noteview img { width: 96px; border-radius: 12px; break-inside: avoid; }
@@ -516,3 +516,12 @@ button.desctoggle { display: flex; width: 100%; justify-content: flex-start; gap
 .stylebar { position: fixed; z-index: 30; top: calc(8px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 4px; padding: 6px; background: #2a2a2a; border-radius: 12px; box-shadow: 0 6px 20px #0008; }
 .stylebar button { min-width: 44px; min-height: 40px; padding: 0 10px; white-space: nowrap; }
 .stylebar button.dot::before { content: ''; display: inline-block; width: 18px; height: 18px; border-radius: 50%; background: currentColor; vertical-align: middle; }
+
+/* Choosing several notes, the trash and drafts */
+.pickstart { float: right; font-size: 13px; }
+.choosebar { flex-wrap: wrap; gap: 2px; }
+button.chooserow { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; }
+button.chooserow strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.trashrow { padding: 8px 0; }
+.trashrow small { display: block; color: var(--sub); }
+.draftnote { align-items: center; }

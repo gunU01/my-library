@@ -84,7 +84,7 @@ txtInput.onchange = async () => {
 
 // Saves memo texts as notes after one confirmation. Resolves false when nothing was decided.
 async function importNotes(files) {
-  const plan = async () => planImport(await allNotes(), files, Sync.episodeMark);
+  const plan = async () => planImport(await storedNotes(), files, Sync.episodeMark);
   const { add, update, skipped } = await plan();
   if (!add.length && !update.length) { toast('새로 가져올 노트가 없습니다.'); return true; }
   if (!await ask(`노트 ${add.length}개를 추가하고 ${update.length}개를 갱신합니다. ${skipped}개는 건너뜁니다.`, { ok: '가져오기' })) return false;
@@ -116,7 +116,7 @@ noteInput.onchange = async () => {
 
 async function exportBackup() {
   const works = await allWorks();
-  const notes = await allNotes();
+  const notes = await storedNotes();
   if (!works.length && !notes.length) return toast('백업할 내용이 없습니다.');
   const name = `my-library-${new Date().toLocaleDateString('sv')}.json`;
   const file = new File([JSON.stringify({ app: 'my-library', works, notes })], name, { type: 'application/json' });
@@ -154,7 +154,7 @@ backupInput.onchange = async () => {
     let noteCount = 0;
     if (data.notes?.length) {
       await locked(async () => {
-        const local = keyed(await allNotes());
+        const local = keyed(await storedNotes());
         const next = Sync.mergeNotes({}, keyed(data.notes), local);
         const changed = Object.keys(next).filter(id => !Sync.same(local[id], next[id]));
         noteCount = changed.length;

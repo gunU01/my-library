@@ -75,7 +75,7 @@ function noteRow(note) {
 async function noteView(id) {
   pager = null;
   const note = await getNote(id);
-  if (!note) return notesScreen();
+  if (!note || note.deleted) return notesScreen();
   const all = await allNotes();
   const works = await allWorks();
   const find = other => all.find(n => n.id === other);
@@ -129,14 +129,110 @@ async function noteView(id) {
   const controller = createPager(view, article, number, note, (page, count) => { number.hidden = count < 2; });
   const advance = direction => { controller.turn(direction); };
   const surface = h('div', { className: 'surface' }, view, number);
-  turnGestures(surface, controller, zone => { if (zone) advance(zone); });
+  const panel = settingsPanel();
+  const gear = button('⚙\uFE0E', () => {
+    panel.hidden = !panel.hidden;
+    gear.setAttribute('aria-expanded', !panel.hidden);
+  }, 'gear');
+  gear.ariaLabel = '읽기 설정';
+  gear.setAttribute('aria-expanded', false);
+  turnGestures(surface, controller, zone => { if (!panel.hidden) gear.click(); else if (zone) advance(zone); });
   pager = { ...controller, advance, view };
 
   return [
     h('div', { className: 'reading notepages' },
       surface,
-      h('div', { className: 'topbar' }, backLink(header(note.kind, '#/notes', link('편집', `#/note/${id}/edit`, 'button plain')), '#/notes'))),
+      h('div', { className: 'topbar' }, backLink(header(note.kind, '#/notes', link('편집', `#/note/${id}/edit`, 'button plain'), gear), '#/notes'), panel)),
   ];
+}
+
+// A small sheet with its own contents; the buttons inside close it.
+function sheet(title, ...nodes) {
+  const dialog = h('dialog', { className: 'ask' });
+  dialog.append(h('div', {}, h('p', { textContent: title }), ...nodes));
+  showDialog(dialog);
+  return dialog;
+}
+
+// The notes ticked for one action together; null while not choosing.
+let noteChosen = null;
+
+function chooseBar(shown, redraw) {
+  const act = work => async () => {
+    const ids = [...noteChosen];
+    if (!ids.length) return toast('노트를 먼저 골라 주세요.');
+    await work(ids);
+  };
+  const done = async message => { noteChosen = null; await render(); toast(message); };
+  const kind = act(async ids => {
+    const dialog = sheet(`${ids.length}개의 종류를 바꿉니다.`, h('div', { className: 'row' }, ...NOTE_KINDS.map(name => button(name, async () => {
+      dialog.close();
+      await changeNotes(ids, note => ({ ...note, kind: name }));
+      await done(`${ids.length}개를 ${name}(으)로 바꿨습니다.`);
+    }))));
+  });
+  const keyword = act(async ids => {
+    const input = h('input', { type: 'text', placeholder: '키워드', ariaLabel: '붙일 키워드' });
+    const add = async () => {
+      const words = parseTags(input.value);
+      if (!words.length) return;
+      dialog.close();
+      await changeNotes(ids, note => {
+        const have = note.keywords ?? [];
+        return { ...note, keywords: [...have, ...words.filter(w => !have.some(k => tagKey(k) === tagKey(w)))] };
+      });
+      await done(`${ids.length}개에 키워드를 붙였습니다.`);
+    };
+    input.onkeydown = event => { if (event.key === 'Enter') add(); };
+    const dialog = sheet(`${ids.length}개에 키워드를 붙입니다.`, input, h('div', { className: 'row' }, button('붙이기', add, 'primary grow')));
+  });
+  const trash = act(async ids => {
+    if (!await ask(`노트 ${ids.length}개를 휴지통으로 옮길까요? ${TRASH_DAYS}일 뒤 완전히 지워집니다.${syncNote()}`, { ok: '옮기기', danger: true })) return;
+    await trashNotes(ids);
+    await done(`${ids.length}개를 휴지통으로 옮겼습니다.`);
+  });
+  return h('div', { className: 'row choosebar' },
+    button('전체 선택', () => { for (const note of shown()) noteChosen.add(note.id); redraw(); }, 'plain'),
+    button('종류', kind, 'plain'), button('키워드', keyword, 'plain'), button('삭제', trash, 'plain remove'),
+    button('완료', () => { noteChosen = null; render(); }, 'plain'));
+}
+
+function chooseRow(note, redraw) {
+  const on = noteChosen.has(note.id);
+  const row = button('', () => { if (on) noteChosen.delete(note.id); else noteChosen.add(note.id); redraw(); }, 'chooserow');
+  row.setAttribute('aria-pressed', on);
+  row.append(h('span', { textContent: on ? '☑' : '☐' }), h('strong', { textContent: note.title || '제목 없음' }), h('small', { textContent: note.kind }));
+  return h('li', { className: 'note' }, row);
+}
+
+// Deleted notes, kept for a while.
+async function trashScreen() {
+  const notes = (await storedNotes()).filter(n => n.deleted).sort((a, b) => b.deleted - a.deleted);
+  const rows = notes.map(note => h('li', { className: 'note trashrow' },
+    h('strong', { textContent: note.title || '제목 없음' }),
+    h('small', { textContent: `${note.kind} · ${new Date(note.deleted).toLocaleDateString('ko')} 삭제` }),
+    h('div', { className: 'row' },
+      button('복원', async () => {
+        await changeNotes([note.id], ({ deleted, ...rest }) => rest);
+        await render();
+        toast('복원했습니다.');
+      }, 'plain'),
+      button('완전히 삭제', async () => {
+        if (!await ask(`"${note.title || '제목 없음'}" 노트를 완전히 지울까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
+        await locked(() => removeNote(note.id));
+        await render();
+      }, 'plain remove'))));
+  return [
+    backLink(header('휴지통', '#/notes'), '#/notes'),
+    notes.length ? h('ul', {}, ...rows) : h('p', { className: 'hint', textContent: '휴지통이 비어 있습니다.' }),
+    h('p', { className: 'hint', textContent: `지운 노트는 ${TRASH_DAYS}일 뒤 완전히 사라집니다.` }),
+  ];
+}
+
+// Removes what has been in the trash too long.
+async function emptyOldTrash() {
+  const limit = Date.now() - TRASH_DAYS * 24 * 60 * 60 * 1000;
+  for (const note of await storedNotes()) if (note.deleted < limit) await locked(() => removeNote(note.id));
 }
 
 let noteQuery = '';
@@ -152,7 +248,10 @@ function noteText(note, names) {
 }
 
 async function notesScreen() {
+  await emptyOldTrash();
   const all = await allNotes();
+  const trashCount = (await storedNotes()).length - all.length;
+  let shown = [];
   const names = new Map(all.map(n => [n.id, n.title]));
   const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
   const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
@@ -186,8 +285,11 @@ async function notesScreen() {
     const searching = words.length > 0 || noteTags.size > 0;
     const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => textOf(n).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
       .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
+    shown = notes;
     list.replaceChildren(notes.length
-      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length })), h('ul', {}, ...notes.map(noteRow)))
+      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: noteChosen ? `${noteChosen.size}개 선택` : notes.length }),
+        noteChosen ? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart')),
+        h('ul', {}, ...notes.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
       : searching
         ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '찾는 노트가 없어요' })))
         : h('div', { className: 'empty' },
@@ -233,6 +335,8 @@ async function notesScreen() {
     all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
     all.length && noteSearchOpen ? keyBox : null,
+    noteChosen ? chooseBar(() => shown, drawList) : null,
     list,
+    trashCount ? link(`휴지통 ${trashCount}`, '#/trash', 'button plain') : null,
   ];
 }

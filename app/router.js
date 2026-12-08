@@ -25,7 +25,8 @@ async function render() {
   if (!unlocked) return;
   const seq = ++renderSeq;
   const [, screen = '', workId, episodeId] = location.hash.split('/');
-  if (!['notes', 'note'].includes(screen)) { noteSearchOpen = false; noteQuery = ''; noteTags = new Set(); }
+  if (screen !== 'notes') noteChosen = null;
+  if (!['notes', 'note', 'trash'].includes(screen)) { noteSearchOpen = false; noteQuery = ''; noteTags = new Set(); }
   const work = workId ? await getWork(workId) : null;
   const episode = work?.episodes.find(e => e.id === episodeId);
 
@@ -36,6 +37,7 @@ async function render() {
   else if (screen === 'collect') nodes = await collectScreen();
   else if (screen === 'notes') nodes = await notesScreen();
   else if (screen === 'map') nodes = await mapScreen();
+  else if (screen === 'trash') nodes = await trashScreen();
   else if (screen === 'note' && workId) nodes = workId === 'new' || episodeId === 'edit' ? await noteForm(workId) : await noteView(workId);
   else if (screen === 'rename' && work) nodes = await workForm(work);
   else if (screen === 'work' && work) nodes = workScreen(work);
