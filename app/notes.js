@@ -191,18 +191,39 @@ function chooseBar(shown, redraw) {
     await trashNotes(ids);
     await done(`${ids.length}개를 휴지통으로 옮겼습니다.`);
   });
-  return h('div', { className: 'row choosebar' },
-    button('전체 선택', () => { for (const note of shown()) noteChosen.add(note.id); redraw(); }, 'plain'),
-    button('종류', kind, 'plain'), button('키워드', keyword, 'plain'), button('삭제', trash, 'plain remove'),
-    button('완료', () => { noteChosen = null; render(); }, 'plain'));
+  // The same frame as the other screens: a title bar on top, the actions in the bar at the bottom.
+  const title = h('h1', {});
+  const actions = [button('종류 변경', kind, 'grow'), button('키워드', keyword, 'grow'), button('삭제', trash, 'grow remove')];
+  const all = button('전체 선택', () => {
+    const notes = shown();
+    const every = notes.every(n => noteChosen.has(n.id));
+    for (const note of notes) if (every) noteChosen.delete(note.id); else noteChosen.add(note.id);
+    redraw();
+  }, 'plain');
+  return {
+    top: h('header', {}, button('취소', () => { noteChosen = null; render(); }, 'plain'), title, all),
+    bottom: h('div', { className: 'bottombar' }, h('div', {}, ...actions)),
+    update() {
+      title.textContent = noteChosen.size ? `${noteChosen.size}개 선택` : '노트 선택';
+      all.textContent = shown().length && shown().every(n => noteChosen.has(n.id)) ? '전체 해제' : '전체 선택';
+      for (const action of actions) action.disabled = !noteChosen.size;
+    },
+  };
 }
 
+// The same row as in the list, with a check mark in front.
 function chooseRow(note, redraw) {
+  const row = noteRow(note);
+  const link = row.querySelector('a');
   const on = noteChosen.has(note.id);
-  const row = button('', () => { if (on) noteChosen.delete(note.id); else noteChosen.add(note.id); redraw(); }, 'chooserow');
-  row.setAttribute('aria-pressed', on);
-  row.append(h('span', { textContent: on ? '☑' : '☐' }), h('strong', { textContent: note.title || '제목 없음' }), h('small', { textContent: note.kind }));
-  return h('li', { className: 'note' }, row);
+  row.classList.add('choosing');
+  link.removeAttribute('href');
+  link.setAttribute('role', 'checkbox');
+  link.setAttribute('aria-checked', on);
+  link.tabIndex = 0;
+  link.onclick = () => { if (noteChosen.has(note.id)) noteChosen.delete(note.id); else noteChosen.add(note.id); redraw(); };
+  link.onkeydown = event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); link.onclick(); } };
+  return row;
 }
 
 // Deleted notes, kept for a while.
@@ -252,6 +273,7 @@ async function notesScreen() {
   const all = await allNotes();
   const trashCount = (await storedNotes()).length - all.length;
   let shown = [];
+  let choosing = null;
   const names = new Map(all.map(n => [n.id, n.title]));
   const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
   const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
@@ -287,7 +309,7 @@ async function notesScreen() {
       .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
     shown = notes;
     list.replaceChildren(notes.length
-      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: noteChosen ? `${noteChosen.size}개 선택` : notes.length }),
+      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }),
         noteChosen ? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart')),
         h('ul', {}, ...notes.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
       : searching
@@ -296,7 +318,9 @@ async function notesScreen() {
           h('img', { className: 'cat', src: 'cat.svg', alt: '' }),
           h('p', {}, h('strong', { textContent: kind ? `아직 ${kind} 노트가 없어요` : '아직 노트가 없어요' }),
             h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))));
+    choosing?.update();
   };
+  if (noteChosen) choosing = chooseBar(() => shown, () => drawList());
   drawList();
 
   // The keyword table of the search: the preset groups of the open tab (with how many notes use each word),
@@ -331,12 +355,12 @@ async function notesScreen() {
   const search = h('input', { type: 'search', className: 'notesearch', placeholder: '노트 검색', value: noteQuery, ariaLabel: '노트 검색',
     oninput: event => { noteQuery = event.target.value; drawList(); } });
   return [
-    shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), bring, create),
+    choosing ? choosing.top : shelfHeader('B', ...(all.some(n => n.kind === '캐릭터') ? [link('관계도', '#/map', 'button plain')] : []), ...(all.length ? [find] : []), bring, create),
     all.length && noteSearchOpen ? search : null,
     all.length ? kindTabs : null,
     all.length && noteSearchOpen ? keyBox : null,
-    noteChosen ? chooseBar(() => shown, drawList) : null,
     list,
-    trashCount ? link(`휴지통 ${trashCount}`, '#/trash', 'button plain') : null,
+    trashCount && !choosing ? link(`휴지통 ${trashCount}`, '#/trash', 'button plain') : null,
+    choosing?.bottom,
   ];
 }
