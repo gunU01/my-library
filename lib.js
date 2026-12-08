@@ -197,7 +197,7 @@ function styleRuns(runs, start, end, style) {
 const plainStyle = text => parseMarks(text).map(r => r.text).join('');
 
 // A memo app's text file name, without the date and time it adds when saving.
-const noteTitle = name => name.replace(/\.txt$/i, '').replace(/_\d{6}_\d{6}$/, '').trim();
+const noteTitle = name => name.replace(/\.txt$/i, '').replace(/_\d{6}_\d{6}(\s*\(\d+\))?$/, '').trim();
 
 // What importing memo files does to the notes. A note is changed only while it still has the title
 // and text it was imported with, so nothing written here is lost. `mark` is Sync.episodeMark.
