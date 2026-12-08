@@ -526,3 +526,17 @@ button.remove.grow { color: #ff7b7b; }
 .trashrow { padding: 8px 0; }
 .trashrow small { display: block; color: var(--sub); }
 .draftnote { align-items: center; }
+
+/* The note editor: writing first, the rest out of the way */
+button.save { min-height: 38px; padding: 4px 16px; border-radius: 19px; font-weight: 700; }
+button.more { min-width: 40px; padding: 0; border: 0; font-size: 22px; }
+button.kindchip { min-height: 34px; padding: 2px 14px; margin-bottom: 14px; border-radius: 17px; font-size: 13px; color: var(--accent); }
+.sheet.noteedit { background: transparent; padding: 0; }
+.noteedit label[for="note-title"] { display: none; }
+.noteedit input[type="text"].subtitle { font-size: 22px; }
+.keywordfold { margin-top: 20px; border-top: 1px solid var(--line); }
+.keywordfold > summary { padding: 14px 0; font-size: 13px; color: var(--sub); }
+.keywordfold .kw > label.field { display: none; }
+dialog.ask .notetools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+dialog.ask .notetools button { min-height: 48px; font-size: 14px; color: var(--fg); }
+dialog.ask .notetools button.remove { color: #e06a5f; }
