@@ -45,6 +45,8 @@ async function noteForm(id) {
   };
   let keywords = [...(note?.keywords ?? [])];
   const keywordBox = h('div', { className: 'kw' });
+  const keywordTitle = h('summary', {});
+  const keywordFold = h('details', { className: 'keywordfold' }, keywordTitle, keywordBox);
   const hasKeyword = word => keywords.some(k => tagKey(k) === tagKey(word));
   const toggleKeyword = word => {
     keywords = hasKeyword(word) ? keywords.filter(k => tagKey(k) !== tagKey(word)) : [...keywords, word];
@@ -61,6 +63,7 @@ async function noteForm(id) {
       drawKeywords();
       keywordBox.querySelector('input')?.focus();
     } });
+    keywordTitle.textContent = keywords.length ? `키워드 ${keywords.length}` : '+ 키워드';
     keywordBox.replaceChildren(
       h('label', { className: 'field', textContent: '키워드' }),
       h('div', { className: 'tags' }, ...keywords.map(word => button(`#${word} ✕`, async event => { await leave(event.target); toggleKeyword(word); }, 'chip'))),
@@ -439,7 +442,6 @@ async function noteForm(id) {
       }),
       kind === '세계관' ? parentBox : null,
       kind === '세계관' ? factionBox : null,
-      keywordBox,
       rest.length ? button('+ 칸 추가', () => chooser(rest), 'plain addfield') : null,
       asked ? button(asking ? '질문 닫기' : '질문으로 채우기', async () => {
         if (asking) await leave(box.querySelector('.question'));
@@ -459,6 +461,7 @@ async function noteForm(id) {
         ...(kind === '플롯' ? [h('label', { className: 'field', textContent: '파트' }), plotBox]
           : [form.fields.length ? h('label', { htmlFor: 'note-body', className: 'field', textContent: '메모' }) : null, body])];
     }
+    content = [...content, keywordFold];
     box.replaceChildren(...[
       form.fields.some(f => f[4]) ? h('div', { className: 'gauge', title: '채운 칸' },
         h('div', { className: 'bar' }, h('i', { style: `width:${Math.round(filled / form.fields.length * 100)}%` })),
@@ -472,8 +475,13 @@ async function noteForm(id) {
     body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
   };
   title.value = note?.title ?? '';
-  const kindButtons = NOTE_KINDS.map(name => button(name, () => { kind = name; mark(); draw(); }, 'choicebox'));
-  const mark = () => kindButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === kind));
+  let kindSheet = null;
+  const kindButtons = NOTE_KINDS.map(name => button(name, () => { kind = name; mark(); draw(); kindSheet.close(); }, 'choicebox'));
+  const kindChip = button('', () => { kindSheet = sheet('노트 종류', h('div', { className: 'genrepick' }, ...kindButtons)); }, 'kindchip');
+  const mark = () => {
+    kindChip.textContent = kind + ' ▾';
+    kindButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === kind));
+  };
   mark();
   draw();
   const remove = existing ? button('삭제', async () => {
@@ -482,10 +490,9 @@ async function noteForm(id) {
     await trashNotes([existing.id]);
     location.replace('#/notes');
   }, 'plain remove') : null;
-  const form = h('form', {},
-    h('div', { className: 'genrepick' }, ...kindButtons),
-    h('div', { className: 'sheet' }, box),
-    h('div', { className: 'bottombar' }, h('div', {}, h('button', { className: 'primary grow', textContent: '저장' }))));
+  const form = h('form', { id: 'noteform' }, kindChip, h('div', { className: 'sheet noteedit' }, box));
+  const save = h('button', { className: 'primary save', textContent: '저장' });
+  save.setAttribute('form', 'noteform');
   // Saves the note as it stands. Also used before jumping to a manuscript, so nothing typed is lost.
   const build = () => {
     openCommit?.(); // an open plot block holds its own text until it closes
@@ -617,6 +624,11 @@ async function noteForm(id) {
       finish();
       await render();
     }, 'plain')) : null;
-  const tools = existing ? h('div', { className: 'notetools' }, pin, copy, duplicate, remove) : null;
-  return [backLink(header(existing ? '노트 수정' : '새 노트', '#/notes'), existing ? '#/note/' + noteId : '#/notes'), restored, tools, form];
+  const more = existing ? button('⋯', () => {
+    const tools = h('div', { className: 'notetools' }, pin, copy, duplicate, remove);
+    const dialog = sheet('노트 도구', tools);
+    tools.onclick = () => dialog.close();
+  }, 'plain more') : null;
+  if (more) more.ariaLabel = '노트 도구';
+  return [backLink(header(existing ? '노트 수정' : '새 노트', '#/notes', ...[more, save].filter(Boolean)), existing ? '#/note/' + noteId : '#/notes'), restored, form];
 }
