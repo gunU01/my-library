@@ -225,8 +225,11 @@ function chooseBar(shown, redraw, moveChoices) {
     redraw();
   }, 'plain');
   return {
-    top: h('header', { className: 'choosetop' }, button('취소', () => { noteChosen = null; render(); }, 'plain'), title, all),
-    bottom: h('div', { className: 'bottombar' }, h('div', {}, ...actions)),
+    // Cancel and select-all sit with the actions at the bottom, where the thumb is.
+    top: h('header', { className: 'choosetop' }, title),
+    bottom: h('div', { className: 'bottombar choosebar' },
+      h('div', { className: 'chooseinfo' }, button('취소', () => { noteChosen = null; render(); }, 'plain'), all),
+      h('div', { className: 'chooseactions' }, ...actions)),
     update() {
       title.textContent = noteChosen.size ? `${noteChosen.size}개 선택` : '노트 선택';
       all.textContent = shown().length && shown().every(n => noteChosen.has(n.id)) ? '전체 해제' : '전체 선택';

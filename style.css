@@ -546,3 +546,11 @@ dialog.ask .notetools button { min-height: 48px; font-size: 14px; color: var(--f
 dialog.ask .notetools button.remove { color: #e06a5f; }
 
 .choosetop { min-height: 47px; } /* as tall as the shelf header, so the list does not jump when choosing starts */
+
+.choosebar { padding-top: 4px; border-top: 1px solid #2a2a2a; }
+.choosebar .chooseinfo { justify-content: space-between; margin-bottom: 2px; }
+.choosebar .chooseinfo button { min-height: 40px; padding: 0 4px; border: 0; font-size: 14px; }
+.choosebar .chooseactions button { min-height: 46px; border: 1px solid #333; background: transparent; font-size: 14px; }
+.choosebar .chooseactions button.remove { color: #e06a5f; border-color: #4a2a27; }
+.choosebar .chooseactions button:disabled { opacity: .4; }
+main:has(.choosebar) { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
