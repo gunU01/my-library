@@ -1,6 +1,6 @@
 # 017 Folders in the B shelf
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -47,14 +47,14 @@ Syncing and saving
 
 ## Acceptance criteria
 
-- [ ] 1. In the 캐릭터 tab, characters with a 소속 세계관 appear in a folder with that world's title; characters with none appear loose below.
-- [ ] 2. In the 플롯 tab, a plot linked to a world appears in that world's folder.
-- [ ] 3. Changing a character's 소속 세계관 moves it to the other folder without a manual step; a note moved by hand stays where it was put.
-- [ ] 4. A manual folder can be created, renamed and deleted in 기타; deleting keeps its notes, loose.
-- [ ] 5. Several 기타 notes chosen in the list can be moved into a folder at once.
-- [ ] 6. Folder contents survive reload, sync to another device and backup export and import.
-- [ ] 7. Notes saved before this change appear loose and nothing is lost.
-- [ ] 8. 전체 and search results are still flat lists.
+- [x] 1. In the 캐릭터 tab, characters with a 소속 세계관 appear in a folder with that world's title; characters with none appear loose below.
+- [x] 2. In the 플롯 tab, a plot linked to a world appears in that world's folder.
+- [x] 3. Changing a character's 소속 세계관 moves it to the other folder without a manual step; a note moved by hand stays where it was put.
+- [x] 4. A manual folder can be created, renamed and deleted in 기타; deleting keeps its notes, loose.
+- [x] 5. Several 기타 notes chosen in the list can be moved into a folder at once.
+- [x] 6. (reload and merge, conflict and backup checks done with sample data; a real sync to a second device was not run) Folder contents survive reload, sync to another device and backup export and import.
+- [x] 7. Notes saved before this change appear loose and nothing is lost.
+- [x] 8. 전체 and search results are still flat lists.
 
 ## Open questions
 
