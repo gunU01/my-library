@@ -231,7 +231,7 @@ function isBackup(data) {
   const list = test => v => Array.isArray(v) && v.every(test);
   const strings = list(str);
   const noteOk = n => isSafeId(n?.id) && str(n.title) && str(n.body) &&
-    [n.kind, n.parent, n.origin].every(v => opt(v, str)) &&
+    [n.kind, n.parent, n.origin, n.folder, n.tab].every(v => opt(v, str)) &&
     opt(n.image, v => v === '' || (str(v) && v.startsWith('data:image/'))) &&
     opt(n.fields, v => obj(v) && Object.values(v).every(str)) &&
     opt(n.keywords, strings) && opt(n.worlds, strings) && opt(n.relations, list(obj)) &&
@@ -358,4 +358,41 @@ function visit(trail, hash) {
   return { trail: [...trail, hash], move: 'forward' };
 }
 
-if (typeof module !== 'undefined') module.exports = { visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
+// ---------- Folders of the B shelf ----------
+
+// The world a note belongs to: the first 세계관 in `worlds`, else the first 세계관 it is linked to.
+function worldOf(note, byId) {
+  const ids = [...(note.worlds ?? []), ...(note.relations ?? []).map(r => r.to)];
+  return ids.map(id => byId.get(id)).find(n => n?.kind === '세계관') ?? null;
+}
+
+// Splits the notes of one tab into folders and loose notes. `all` is every note that is not in the
+// trash, `folders` the folder records. A folder that is gone reads as loose; an automatic folder
+// (the world of a 플롯 or 캐릭터) exists only while it has notes.
+function groupNotes(all, folders, kind) {
+  const byId = new Map(all.map(n => [n.id, n]));
+  const manual = new Map(folders.filter(f => f.tab === kind).map(f => [f.id, { id: f.id, title: f.title, auto: false, notes: [] }]));
+  const auto = new Map();
+  const autoKind = kind === '플롯' || kind === '캐릭터';
+  const world = id => {
+    const found = byId.get(id);
+    if (!autoKind || found?.kind !== '세계관') return null;
+    if (!auto.has(id)) auto.set(id, { id, title: found.title, auto: true, notes: [] });
+    return auto.get(id);
+  };
+  const loose = [];
+  for (const note of all.filter(n => n.kind === kind)) {
+    let folder = null;
+    if (note.folder === undefined || note.folder === null) {
+      const found = autoKind ? worldOf(note, byId) : null;
+      folder = found ? world(found.id) : null;
+    } else if (note.folder !== '') {
+      folder = manual.get(note.folder) ?? world(note.folder);
+    }
+    (folder ? folder.notes : loose).push(note);
+  }
+  const byName = (a, b) => a.title.localeCompare(b.title, 'ko');
+  return { folders: [...manual.values(), ...auto.values()].sort(byName), loose };
+}
+
+if (typeof module !== 'undefined') module.exports = { worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
