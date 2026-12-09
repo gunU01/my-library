@@ -167,15 +167,29 @@
   // state.load() / state.save() keep what both sides agreed on last time.
   // progress (optional): read() -> reading positions by work id, apply(map) stores the newer ones.
   async function syncOnce({ api, repo, local, state, progress, notes }) {
-    const info = check(await api('GET', `/repos/${repo}`));
+    // With the branch known from the last sync, the tree is read while the repository is checked.
+    const knownBranch = (await state.load())?.branch;
+    const infoRequest = api('GET', `/repos/${repo}`);
+    let early = knownBranch ? api('GET', `/repos/${repo}/git/trees/${encodeURIComponent(knownBranch)}?recursive=1`) : null;
+    early?.catch(() => {});
+    const info = check(await infoRequest);
     // Never upload manuscripts to a repository other people can read.
     if (info.private !== true) throw new SyncError('public');
     const branch = info.default_branch;
 
     for (let attempt = 0; attempt < 3; attempt++) {
-      const head = check(await api('GET', `/repos/${repo}/git/ref/heads/${branch}`)).object.sha;
-      const treeSha = check(await api('GET', `/repos/${repo}/git/commits/${head}`)).tree.sha;
-      const tree = check(await api('GET', `/repos/${repo}/git/trees/${treeSha}?recursive=1`));
+      let head = null; // not looked up while the tree came from the early read
+      let treeSha;
+      let tree = null;
+      if (early && branch === knownBranch) {
+        try { tree = check(await early); treeSha = tree.sha; } catch { tree = null; }
+      }
+      early = null;
+      if (!tree) {
+        head = check(await api('GET', `/repos/${repo}/git/ref/heads/${branch}`)).object.sha;
+        treeSha = check(await api('GET', `/repos/${repo}/git/commits/${head}`)).tree.sha;
+        tree = check(await api('GET', `/repos/${repo}/git/trees/${treeSha}?recursive=1`));
+      }
       if (tree.truncated) throw new SyncError('server');
       const files = tree.tree.filter(f => f.type === 'blob' && PATH.test(f.path));
 
@@ -272,6 +286,11 @@
           }
           entries.push(entry);
         }
+        if (!head) {
+          // The tree was read before the branch was looked up: write only on top of that same tree.
+          head = check(await api('GET', `/repos/${repo}/git/ref/heads/${branch}`)).object.sha;
+          if (check(await api('GET', `/repos/${repo}/git/commits/${head}`)).tree.sha !== treeSha) continue;
+        }
         const newTree = check(await api('POST', `/repos/${repo}/git/trees`, { base_tree: treeSha, tree: entries }));
         const commit = check(await api('POST', `/repos/${repo}/git/commits`, { message: 'Sync library', tree: newTree.sha, parents: [head] }));
         const moved = await api('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha: commit.sha, force: false });
@@ -284,7 +303,7 @@
       if (!same(merged, snapshot)) await local.apply(current => mergeLibrary(snapshot, current, merged));
       if (progress && progressNewer.length) await progress.apply(Object.fromEntries(progressNewer.map(id => [id, mergedProgress[id]])));
       if (notes && notesNewer.length) await notes.apply(current => mergeNotes(noteSnapshot, current, mergedNotes));
-      const agreed = { repo, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha };
+      const agreed = { repo, branch, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha };
       if (!same(agreed, stored)) await state.save(agreed);
       return {
         uploaded: changed.length,
