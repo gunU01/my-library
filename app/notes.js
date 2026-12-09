@@ -165,7 +165,8 @@ function sheet(title, ...nodes) {
 // The notes ticked for one action together; null while not choosing.
 let noteChosen = null;
 
-function chooseBar(shown, redraw) {
+// `moveChoices(ids)`: the folders the chosen notes may go to, or null when their kinds differ.
+function chooseBar(shown, redraw, moveChoices) {
   const act = work => async () => {
     const ids = [...noteChosen];
     if (!ids.length) return toast('노트를 먼저 골라 주세요.');
@@ -194,6 +195,18 @@ function chooseBar(shown, redraw) {
     input.onkeydown = event => { if (event.key === 'Enter') add(); };
     const dialog = sheet(`${ids.length}개에 키워드를 붙입니다.`, input, h('div', { className: 'row' }, button('붙이기', add, 'primary grow')));
   });
+  const move = act(async ids => {
+    const choices = moveChoices(ids);
+    if (!choices) return toast('종류가 같은 노트끼리만 한 번에 옮길 수 있어요.');
+    const pick = (folder, label) => button(label, async () => {
+      dialog.close();
+      await moveNotes(ids, folder);
+      await done(`${ids.length}개를 옮겼습니다.`);
+    }, 'grow');
+    const dialog = sheet(`${ids.length}개를 옮길 폴더를 고릅니다.`, h('div', { className: 'row' },
+      pick('', '폴더 밖으로'), ...(choices.auto ? [pick(undefined, '자동으로')] : []),
+      ...choices.folders.map(f => pick(f.id, f.title || '이름 없음'))));
+  });
   const trash = act(async ids => {
     if (!await ask(`노트 ${ids.length}개를 휴지통으로 옮길까요? ${TRASH_DAYS}일 뒤 완전히 지워집니다.${syncNote()}`, { ok: '옮기기', danger: true })) return;
     await trashNotes(ids);
@@ -201,7 +214,7 @@ function chooseBar(shown, redraw) {
   });
   // The same frame as the other screens: a title bar on top, the actions in the bar at the bottom.
   const title = h('h1', {});
-  const actions = [button('종류 변경', kind, 'grow'), button('키워드', keyword, 'grow'), button('삭제', trash, 'grow remove')];
+  const actions = [button('종류 변경', kind, 'grow'), button('폴더', move, 'grow'), button('키워드', keyword, 'grow'), button('삭제', trash, 'grow remove')];
   const all = button('전체 선택', () => {
     const notes = shown();
     const every = notes.every(n => noteChosen.has(n.id));
@@ -395,7 +408,15 @@ async function notesScreen() {
             h('span', { textContent: '오른쪽 위 + 로 플롯, 세계관, 캐릭터를 적어 두세요.' }))));
     choosing?.update();
   };
-  if (noteChosen) choosing = chooseBar(() => shown, () => drawList());
+  // Where chosen notes may go: the manual folders of their tab, and for 플롯 and 캐릭터 also the worlds.
+  const moveChoices = ids => {
+    const kinds = new Set(all.filter(n => ids.includes(n.id)).map(n => n.kind));
+    if (kinds.size !== 1) return null;
+    const [k] = kinds;
+    const auto = k === '플롯' || k === '캐릭터';
+    return { auto, folders: [...folders.filter(f => f.tab === k), ...(auto ? all.filter(n => n.kind === '세계관') : [])] };
+  };
+  if (noteChosen) choosing = chooseBar(() => shown, () => drawList(), moveChoices);
   drawList();
 
   // The keyword table of the search: the preset groups of the open tab (with how many notes use each word),

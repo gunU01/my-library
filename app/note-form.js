@@ -12,6 +12,7 @@ async function noteForm(id) {
   // Text typed under one kind stays while the kind is switched back and forth.
   const values = { ...note?.fields };
   const all = await allNotes();
+  const folders = await allFolders();
   const trashed = new Set((await storedNotes()).filter(n => n.deleted).map(n => n.id));
   const works = (await allWorks()).sort(byTitle);
   const noteId = note?.id ?? newId();
@@ -475,11 +476,29 @@ async function noteForm(id) {
     body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
   };
   title.value = note?.title ?? '';
+  // Where the note sits: undefined follows the automatic rule, '' is loose, an id is a chosen folder.
+  let folder = note?.folder;
+  const folderChoices = () => {
+    const auto = kind === '플롯' || kind === '캐릭터';
+    return [{ id: '', title: '폴더 밖' }, ...(auto ? [{ id: undefined, title: '자동 (연결된 세계관)' }] : []),
+      ...folders.filter(f => f.tab === kind), ...(auto ? worldChoices : [])];
+  };
   let kindSheet = null;
-  const kindButtons = NOTE_KINDS.map(name => button(name, () => { kind = name; mark(); draw(); kindSheet.close(); }, 'choicebox'));
+  const kindButtons = NOTE_KINDS.map(name => button(name, () => {
+    kind = name;
+    if (!folderChoices().some(c => c.id === folder)) folder = undefined; // the chosen folder belongs to another tab
+    mark(); draw(); kindSheet.close();
+  }, 'choicebox'));
+  let folderSheet = null;
+  const folderChip = button('', () => {
+    folderSheet = sheet('폴더', h('div', { className: 'genrepick' }, ...folderChoices().map(c => button(c.title || '이름 없음', () => {
+      folder = c.id; mark(); folderSheet.close();
+    }, 'choicebox'))));
+  }, 'kindchip');
   const kindChip = button('', () => { kindSheet = sheet('노트 종류', h('div', { className: 'genrepick' }, ...kindButtons)); }, 'kindchip');
   const mark = () => {
     kindChip.textContent = kind + ' ▾';
+    folderChip.textContent = '폴더: ' + (folderChoices().find(c => c.id === folder)?.title ?? (folder === undefined ? '폴더 밖' : '없음')) + ' ▾';
     kindButtons.forEach(b => b.setAttribute('aria-pressed', b.textContent === kind));
   };
   mark();
@@ -490,7 +509,7 @@ async function noteForm(id) {
     await trashNotes([existing.id]);
     location.replace('#/notes');
   }, 'plain remove') : null;
-  const form = h('form', { id: 'noteform' }, kindChip, h('div', { className: 'sheet noteedit' }, box));
+  const form = h('form', { id: 'noteform' }, kindChip, folderChip, h('div', { className: 'sheet noteedit' }, box));
   const save = h('button', { className: 'primary save', textContent: '저장' });
   save.setAttribute('form', 'noteform');
   // Saves the note as it stands. Also used before jumping to a manuscript, so nothing typed is lost.
@@ -500,6 +519,7 @@ async function noteForm(id) {
     const saved = { id: noteId, title: title.value.trim(), body: body.value, kind, updated: Date.now() };
     if (note?.source) saved.source = note.source;
     if (pinned) saved.pinned = true;
+    if (folder !== undefined) saved.folder = folder;
     if (worldIds.size) saved.worlds = [...worldIds];
     const kept = relations.filter(r => trashed.has(r.to) || otherCharacters.some(n => n.id === r.to));
     if (kept.length) saved.relations = kept.map(r => ({ to: r.to, label: r.label.trim(), ...(r.type ? { type: r.type } : {}), dir: r.dir }));
