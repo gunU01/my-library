@@ -295,6 +295,10 @@ a.shelftitle { view-transition-name: shelf-title; }
 li.note a { padding: 14px 4px; }
 li.note strong { display: block; font-size: 14px; }
 li.note small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+li.folder a { display: flex; align-items: center; gap: 12px; }
+li.folder .foldericon { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+li.folder .foldertext { flex: 1; min-width: 0; }
+li.folder > a > .icon { color: var(--sub); width: 18px; height: 18px; }
 
 .sheet label.field { font-size: 12px; color: var(--sub); margin: 16px 0 0; }
 .sheet label.field:first-child { margin-top: 12px; }

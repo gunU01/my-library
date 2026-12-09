@@ -194,6 +194,7 @@ const ICONS = {
   search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20',
   save: 'M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14',
   restore: 'M12 15V4M7.500 8.500L12 4l4.500 4.500M5 19.500h14',
+  folder: 'M3.500 7a2 2 0 0 1 2-2h3.700l2 2.500h7.300a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z',
 };
 // h() for SVG, where everything is set as an attribute.
 function svgEl(tag, attrs = {}, ...kids) {
