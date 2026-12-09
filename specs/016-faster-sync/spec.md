@@ -1,6 +1,6 @@
 # 016 Faster sync and note loading
 
-Status: Draft (Draft → Approved → Implementing → Done)
+Status: Approved (Draft → Approved → Implementing → Done)
 
 ## Problem
 
