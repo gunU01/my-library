@@ -84,16 +84,21 @@ async function showSyncText() {
 
 let syncing = null;
 let syncAgain = false;
+let idleSyncAt = 0; // when the last sync that had nothing to upload or download ended
 let syncTimer;
 
 function libraryChanged() {
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(syncNow, 3000);
+  syncTimer = setTimeout(() => syncNow({ edited: true }), 3000);
 }
 
-function syncNow() {
+// Called by the timer, tab focus, coming online, the menu and an edit. Only an edit (`edited`) may ask
+// for another run while one is going or right after an idle one; the rest would repeat the same work.
+function syncNow(options) {
+  const edited = options?.edited === true;
   if (!unlocked || !syncConfig()) return Promise.resolve();
-  if (syncing) { syncAgain = true; return syncing; }
+  if (syncing) { syncAgain ||= edited; return syncing; }
+  if (!edited && Date.now() - idleSyncAt < 5000) return Promise.resolve();
   syncing = (async () => {
     // Wait one tick so that `syncing` is assigned before anything can reach `finally`.
     await null;
@@ -114,6 +119,7 @@ function syncNow() {
             save: value => syncState('readwrite', s => s.put(value, 'last')),
           },
         });
+        idleSyncAt = result.uploaded || result.downloaded ? 0 : Date.now();
         store('syncStatus', { at: Date.now() });
         // Do not redraw under someone who is reading, typing or answering a question.
         const screen = location.hash.split('/')[1] ?? '';
