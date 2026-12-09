@@ -64,6 +64,14 @@ function notePreview(note) {
   return first ? plainStyle(first).trim().split('\n')[0] : '';
 }
 
+// A folder in the list: its name and how many notes it holds. Automatic folders are named after a world.
+function folderRow(folder, open) {
+  const anchor = h('a', { href: '#/notes', onclick: event => { event.preventDefault(); open(); } },
+    h('strong', { textContent: folder.title || '이름 없음' }),
+    h('small', { textContent: [folder.auto ? '세계관 폴더' : '폴더', folder.notes.length + '개'].join(' · ') }));
+  return h('li', { className: 'note folder' }, anchor);
+}
+
 function noteRow(note) {
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
     h('strong', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
@@ -274,6 +282,7 @@ function openNotesMenu(hasCharacters, trashCount) {
 
 let noteQuery = '';
 let noteSearchOpen = false;
+let openFolder = ''; // the folder shown in the open tab, '' for the tab's own list
 let noteTags = new Set(); // keywords picked in the search, all of which a note must have
 
 // Everything a note says, so that one search box finds it by title, text, plot block or linked name.
@@ -287,13 +296,14 @@ function noteText(note, names) {
 async function notesScreen() {
   await emptyOldTrash();
   const all = await allNotes();
+  const folders = await allFolders();
   const trashCount = (await storedNotes()).filter(n => n.deleted).length;
   let shown = [];
   let choosing = null;
   const names = new Map(all.map(n => [n.id, n.title]));
   const kind = NOTE_KINDS.includes(settings.noteKind) ? settings.noteKind : '';
   const kindTabs = h('nav', { className: 'genres', ariaLabel: '종류' }, ...['', ...NOTE_KINDS].map(name => {
-    const tab = button(name || '전체', () => { setSetting({ noteKind: name }); tabbed = true; render(); }, 'genre');
+    const tab = button(name || '전체', () => { setSetting({ noteKind: name }); openFolder = ''; tabbed = true; render(); }, 'genre');
     tab.setAttribute('aria-pressed', name === kind);
     return tab;
   }));
@@ -320,16 +330,25 @@ async function notesScreen() {
   const texts = new Map(); // each note's searchable text, put together once rather than on every letter
   const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
   const hasTag = (note, tag) => (note.keywords ?? []).some(k => tagKey(k) === tagKey(tag));
+  const byRecent = (a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated;
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const searching = words.length > 0 || noteTags.size > 0;
     const notes = all.filter(n => (!kind || n.kind === kind) && words.every(w => textOf(n).includes(w)) && [...noteTags].every(t => hasTag(n, t)))
-      .sort((a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated);
-    shown = notes;
-    list.replaceChildren(notes.length
-      ? h('section', {}, h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }),
-        noteChosen ? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart')),
-        h('ul', {}, ...notes.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
+      .sort(byRecent);
+    // One tab with no search shows folders first, then the loose notes; 전체 and search results stay flat.
+    const groups = kind && !searching ? groupNotes(all, folders, kind) : null;
+    if (groups && !groups.folders.some(f => f.id === openFolder)) openFolder = '';
+    const folder = groups?.folders.find(f => f.id === openFolder);
+    const rows = groups ? [...(folder ? folder.notes : groups.loose)].sort(byRecent) : notes;
+    shown = rows;
+    const folderRows = groups && !folder ? groups.folders.map(f => folderRow(f, () => { openFolder = f.id; drawList(); })) : [];
+    const pick = noteChosen ? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart');
+    const heading = folder
+      ? h('h2', {}, button('‹', () => { openFolder = ''; drawList(); }, 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick)
+      : h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }), pick);
+    list.replaceChildren(notes.length || folderRows.length
+      ? h('section', {}, heading, h('ul', {}, ...folderRows, ...rows.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
       : searching
         ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '찾는 노트가 없어요' })))
         : h('div', { className: 'empty' },
