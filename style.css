@@ -523,8 +523,8 @@ button.desctoggle { display: flex; width: 100%; justify-content: flex-start; gap
 
 /* Choosing several notes, the trash and drafts */
 .pickstart { float: right; min-height: 0; padding: 0 2px; font-size: 13px; font-weight: 400; color: var(--sub); }
-li.choosing a { position: relative; padding-left: 36px; cursor: pointer; }
-li.choosing a::before { content: ''; position: absolute; left: 2px; top: 16px; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid var(--sub); border-radius: 50%; }
+li.choosing a { position: relative; padding-right: 36px; cursor: pointer; } /* the tick sits at the right edge, so the text stays where it was */
+li.choosing a::before { content: ''; position: absolute; right: 2px; top: 50%; margin-top: -10px; width: 20px; height: 20px; box-sizing: border-box; border: 2px solid var(--sub); border-radius: 50%; }
 li.choosing a[aria-checked="true"]::before { content: '✓'; border-color: var(--accent); background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 800; line-height: 16px; text-align: center; }
 button.remove.grow { color: #ff7b7b; }
 .trashrow { padding: 8px 0; }
@@ -544,3 +544,5 @@ button.kindchip { min-height: 34px; padding: 2px 14px; margin-bottom: 14px; bord
 dialog.ask .notetools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
 dialog.ask .notetools button { min-height: 48px; font-size: 14px; color: var(--fg); }
 dialog.ask .notetools button.remove { color: #e06a5f; }
+
+.choosetop { min-height: 47px; } /* as tall as the shelf header, so the list does not jump when choosing starts */

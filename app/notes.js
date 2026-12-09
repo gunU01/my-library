@@ -225,7 +225,7 @@ function chooseBar(shown, redraw, moveChoices) {
     redraw();
   }, 'plain');
   return {
-    top: h('header', {}, button('취소', () => { noteChosen = null; render(); }, 'plain'), title, all),
+    top: h('header', { className: 'choosetop' }, button('취소', () => { noteChosen = null; render(); }, 'plain'), title, all),
     bottom: h('div', { className: 'bottombar' }, h('div', {}, ...actions)),
     update() {
       title.textContent = noteChosen.size ? `${noteChosen.size}개 선택` : '노트 선택';
