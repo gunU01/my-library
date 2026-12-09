@@ -177,6 +177,7 @@
     if (info.private !== true) throw new SyncError('public');
     const branch = info.default_branch;
 
+    let downloaded = 0; // counted when applied, because a retry reads the device again after that
     for (let attempt = 0; attempt < 3; attempt++) {
       let head = null; // not looked up while the tree came from the early read
       let treeSha;
@@ -213,6 +214,31 @@
         if (!isBackup({ app: 'my-library', works: [work] }) || work.id !== id) throw new SyncError('broken');
         return [id, file.sha, work];
       };
+      // The progress and notes files are read together with the first works, so the notes do not
+      // wait for every work to arrive.
+      const readRemoteProgress = async () => {
+        const file = tree.tree.find(f => f.type === 'blob' && f.path === PROGRESS);
+        if (!progress || !file) return { value: {}, sha: last.progressSha };
+        if (last.progressSha === file.sha && last.progress) return { value: last.progress, sha: file.sha };
+        const blob = check(await api('GET', `/repos/${repo}/git/blobs/${file.sha}`));
+        // A damaged progress file only costs the saved positions, so it never stops the sync.
+        try { return { value: JSON.parse(fromBase64(blob.content)).progress ?? {}, sha: file.sha }; } catch { return { value: {}, sha: file.sha }; }
+      };
+      // Notes live in one file. A damaged file stops the sync, because skipping it would look like a deletion.
+      const readRemoteNotes = async () => {
+        const file = tree.tree.find(f => f.type === 'blob' && f.path === NOTES);
+        if (!notes || !file) return { value: {}, sha: last.notesSha };
+        if (last.notesSha === file.sha && last.notes) return { value: last.notes, sha: file.sha };
+        const blob = check(await api('GET', `/repos/${repo}/git/blobs/${file.sha}`));
+        let value;
+        try { value = JSON.parse(fromBase64(blob.content)).notes; } catch { throw new SyncError('broken'); }
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new SyncError('broken');
+        return { value, sha: file.sha };
+      };
+      const progressRead = readRemoteProgress();
+      const notesRead = readRemoteNotes();
+      progressRead.catch(() => {}); // a failure is raised where the result is awaited
+      notesRead.catch(() => {});
       // A few downloads at a time: GitHub limits how many requests may run at once.
       for (let i = 0; i < files.length; i += 6) {
         for (const [id, sha, work] of await Promise.all(files.slice(i, i + 6).map(fetchWork))) {
@@ -226,42 +252,28 @@
       const changed = [...new Set([...Object.keys(merged), ...Object.keys(theirs)])]
         .filter(id => !same(merged[id], theirs[id]));
 
-      let remoteProgress = {};
-      let progressSha = last.progressSha;
-      const progressFile = tree.tree.find(f => f.type === 'blob' && f.path === PROGRESS);
-      if (progress && progressFile) {
-        progressSha = progressFile.sha;
-        if (last.progressSha === progressFile.sha && last.progress) remoteProgress = last.progress;
-        else {
-          const blob = check(await api('GET', `/repos/${repo}/git/blobs/${progressFile.sha}`));
-          // A damaged progress file only costs the saved positions, so it never stops the sync.
-          try { remoteProgress = JSON.parse(fromBase64(blob.content)).progress ?? {}; } catch { remoteProgress = {}; }
-        }
-      }
+      let { value: remoteProgress, sha: progressSha } = await progressRead;
       const myProgress = progress ? await progress.read() : {};
       const mergedProgress = progress ? mergeProgress(myProgress, remoteProgress, merged) : {};
       const progressChanged = Boolean(progress) && !same(mergedProgress, remoteProgress);
       const progressNewer = Object.keys(mergedProgress).filter(id => !same(mergedProgress[id], myProgress[id]));
 
-      // Notes live in one file. A damaged file stops the sync, because skipping it would look like a deletion.
-      let remoteNotes = {};
-      let notesSha = last.notesSha;
-      const notesFile = tree.tree.find(f => f.type === 'blob' && f.path === NOTES);
-      if (notes && notesFile) {
-        notesSha = notesFile.sha;
-        if (last.notesSha === notesFile.sha && last.notes) remoteNotes = last.notes;
-        else {
-          const blob = check(await api('GET', `/repos/${repo}/git/blobs/${notesFile.sha}`));
-          try { remoteNotes = JSON.parse(fromBase64(blob.content)).notes; } catch { throw new SyncError('broken'); }
-          if (!remoteNotes || typeof remoteNotes !== 'object' || Array.isArray(remoteNotes)) throw new SyncError('broken');
-        }
-      }
+      let { value: remoteNotes, sha: notesSha } = await notesRead;
       const noteSnapshot = notes ? await notes.read() : {};
       // Such an id would not come back from the repository and would then look deleted.
       if (![snapshot, noteSnapshot, remoteNotes].every(map => Object.keys(map).every(isSafeId))) throw new SyncError('badId');
       const mergedNotes = notes ? mergeNotes(last.notes ?? {}, noteSnapshot, remoteNotes) : {};
       const notesChanged = Boolean(notes) && !same(mergedNotes, remoteNotes);
       const notesNewer = Object.keys({ ...mergedNotes, ...noteSnapshot }).filter(id => !same(mergedNotes[id], noteSnapshot[id]));
+
+      // What came from the repository is put on the device before the upload, so it shows while the
+      // upload runs. A retry reads the device again, and the merge gives the same result.
+      // Anything written while the network was busy is merged again, not overwritten.
+      // With nothing new for this device, applying would only rewrite what is already there.
+      downloaded += [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length + progressNewer.length + notesNewer.length;
+      if (!same(merged, snapshot)) await local.apply(current => mergeLibrary(snapshot, current, merged));
+      if (progress && progressNewer.length) await progress.apply(Object.fromEntries(progressNewer.map(id => [id, mergedProgress[id]])));
+      if (notes && notesNewer.length) await notes.apply(current => mergeNotes(noteSnapshot, current, mergedNotes));
 
       if (changed.length || !marked || progressChanged || notesChanged) {
         const entries = marked ? [] : [{ path: MARKER, mode: '100644', type: 'blob', content: '{"app":"my-library"}\n' }];
@@ -298,16 +310,11 @@
         check(moved);
       }
 
-      // Anything written while the network was busy is merged again, not overwritten.
-      // With nothing new for this device, applying and saving would only rewrite what is already there.
-      if (!same(merged, snapshot)) await local.apply(current => mergeLibrary(snapshot, current, merged));
-      if (progress && progressNewer.length) await progress.apply(Object.fromEntries(progressNewer.map(id => [id, mergedProgress[id]])));
-      if (notes && notesNewer.length) await notes.apply(current => mergeNotes(noteSnapshot, current, mergedNotes));
       const agreed = { repo, branch, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha };
       if (!same(agreed, stored)) await state.save(agreed);
       return {
         uploaded: changed.length,
-        downloaded: [...new Set([...Object.keys(merged), ...Object.keys(snapshot)])].filter(id => !same(merged[id], snapshot[id])).length + progressNewer.length + notesNewer.length,
+        downloaded,
       };
     }
     throw new SyncError('busy');
