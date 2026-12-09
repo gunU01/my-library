@@ -1,6 +1,6 @@
 # 017 Folders in the B shelf
 
-Status: Draft (Draft → Approved → Implementing → Done)
+Status: Approved (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -58,6 +58,5 @@ Syncing and saving
 
 ## Open questions
 
-- Should the folder be shown above the loose notes always, or sorted among them by update time?
-- Are automatic folders also wanted in the 세계관 tab (for example a parody world inside its
-  source world)?
+- Folders are always shown above the loose notes, sorted by name. (Decided.)
+- The 세계관 tab has manual folders only, no automatic ones. (Decided.)
