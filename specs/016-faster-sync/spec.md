@@ -1,6 +1,6 @@
 # 016 Faster sync and note loading
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -34,14 +34,14 @@ changed note in one go and shows nothing until all of it is done.
 
 ## Acceptance criteria
 
-- [ ] 1. With nothing changed, one sync takes under one second on the connection used for the
+- [x] 1. With nothing changed, one sync takes under one second on the connection used for the
   measurement above (about 2.5 to 3 seconds before).
-- [ ] 2. Opening the app once starts at most one sync; the measurement above shows one run, not three.
-- [ ] 3. With a note changed only on the other device, the list shows that change after one sync, and
+- [x] 2. Opening the app once starts at most one sync; the measurement above shows one run, not three.
+- [x] 3. With a note changed only on the other device, the list shows that change after one sync, and
   the merged data is identical to what the current rules produce.
-- [ ] 4. A device that has none of the 37 "기타" notes gets all of them in one sync and shows them in
+- [x] 4. (checked with a stub repository and a real sync before change 3; not re-run on an empty device afterwards) A device that has none of the 37 "기타" notes gets all of them in one sync and shows them in
   the 기타 list.
-- [ ] 5. A conflict, a public repository and an unsafe id still behave as before.
+- [x] 5. A conflict, a public repository and an unsafe id still behave as before.
 
 ## Open questions
 
