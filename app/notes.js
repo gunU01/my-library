@@ -287,7 +287,7 @@ function noteText(note, names) {
 async function notesScreen() {
   await emptyOldTrash();
   const all = await allNotes();
-  const trashCount = (await storedNotes()).length - all.length;
+  const trashCount = (await storedNotes()).filter(n => n.deleted).length;
   let shown = [];
   let choosing = null;
   const names = new Map(all.map(n => [n.id, n.title]));

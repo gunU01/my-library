@@ -36,7 +36,9 @@ const removeWork = id => run('readwrite', s => s.delete(id)).then(libraryChanged
 // The B shelf: loose notes (plot, world, characters). They never mix with the finished works.
 // Sync and backups carry every stored note; screens see only those that are not in the trash.
 const storedNotes = () => run('readonly', s => s.getAll(), 'notes');
-const allNotes = async () => (await storedNotes()).filter(n => !n.deleted);
+// A folder is stored as a note of kind '폴더', so sync and backups carry it; the screens read it apart.
+const allNotes = async () => (await storedNotes()).filter(n => !n.deleted && n.kind !== '폴더');
+const allFolders = async () => (await storedNotes()).filter(n => !n.deleted && n.kind === '폴더');
 const TRASH_DAYS = 30;
 const getNote = id => run('readonly', s => s.get(id), 'notes');
 const saveNote = note => run('readwrite', s => s.put(note), 'notes').then(libraryChanged);
@@ -48,6 +50,15 @@ const changeNotes = (ids, change) => locked(async () => {
   libraryChanged();
 });
 const trashNotes = ids => changeNotes(ids, note => ({ ...note, deleted: Date.now() }));
+const saveFolder = (title, tab, id = newId()) => saveNote({ id, kind: '폴더', title, body: '', tab, updated: Date.now() });
+// `folder`: a folder id, '' for loose, undefined to follow the automatic rule again.
+const moveNotes = (ids, folder) => changeNotes(ids, note => ({ ...note, folder }));
+// Deleting a folder keeps its notes: they are made loose first, then the record goes.
+const deleteFolder = async id => {
+  const members = (await allNotes()).filter(n => n.folder === id).map(n => n.id);
+  if (members.length) await moveNotes(members, '');
+  await removeNote(id);
+};
 
 // Sync writes in the background, so reading a work and saving it back must not be interrupted.
 // Never wait for the user while holding this.
