@@ -5,4 +5,4 @@
 - [x] 3. `notesScreen`: folder rows, open folder, back; 전체 and search stay flat. Criteria 1, 2, 8.
 - [x] 4. Create, rename, delete manual folders. Criterion 4.
 - [x] 5. Move notes: folder select in the form and choosing mode. Criteria 3, 5.
-- [ ] 6. Sync, backup and reload checks, codemap, `VERSION`, Status Done. Criterion 6.
+- [x] 6. Sync, backup and reload checks, codemap, `VERSION`, Status Done. Criterion 6.

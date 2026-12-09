@@ -9,10 +9,10 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 
 | File | Functions |
 | --- | --- |
-| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
+| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `allFolders` `saveFolder` `moveNotes` `deleteFolder` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
 | `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
-| `notes.js` | `notesScreen` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
+| `notes.js` | `notesScreen` `folderRow` `askFolderName` `folderNameOk` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
 | `rich.js` | Bold and color in notes `styled` `richBox` `selected` |
 | `map.js` | `mapScreen` |
 | `note-form.js` | `noteForm` |
@@ -29,7 +29,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 
 | File | Contents |
 | --- | --- |
-| `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `isSafeId` `newCollected` `collectedWork`, screen change direction `visit`, memo import `noteTitle` `planImport`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, note text marks `parseMarks` `writeMarks` `styleRuns` `plainStyle`, page math for the reader |
+| `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `isSafeId` `worldOf` `groupNotes` `newCollected` `collectedWork`, screen change direction `visit`, memo import `noteTitle` `planImport`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, note text marks `parseMarks` `writeMarks` `styleRuns` `plainStyle`, page math for the reader |
 | `sync.js` | Merging `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, drafts `episodeMark` `changedSince`, GitHub `githubApi` `blobSha` `syncOnce` |
 | `seal.js` | Access key locking `seal` `open` `isStrongPhrase` |
 | `keywords.js` | Keyword data |
