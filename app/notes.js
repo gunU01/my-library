@@ -265,7 +265,25 @@ async function emptyOldTrash() {
 }
 
 // The side menu of the B shelf, like the A shelf's: what is not needed while browsing.
-function openNotesMenu(hasCharacters, trashCount) {
+// Asks for a folder name. Resolves the trimmed name, or null when cancelled.
+function askFolderName(message, value = '') {
+  return new Promise(resolve => {
+    const input = h('input', { type: 'text', value, placeholder: '폴더 이름', ariaLabel: '폴더 이름' });
+    const dialog = sheet(message, input, h('div', { className: 'row' },
+      button('취소', () => dialog.close(''), 'grow'), button('저장', () => dialog.close('ok'), 'primary grow')));
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok' ? input.value.trim() : null));
+    input.focus();
+  });
+}
+
+// Whether `name` can name a folder of this tab: not empty and not used by another folder there.
+const folderNameOk = (name, kind, folders, own = '') => {
+  if (!name) return false;
+  if (folders.some(f => f.tab === kind && f.id !== own && f.title === name)) { toast('같은 이름의 폴더가 있어요.'); return false; }
+  return true;
+};
+
+function openNotesMenu(hasCharacters, trashCount, kind, folders) {
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
   const closeButton = button('', close, 'plain iconbutton');
@@ -275,6 +293,13 @@ function openNotesMenu(hasCharacters, trashCount) {
   dialog.append(h('div', {},
     h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
     hasCharacters ? item(link('', '#/map', 'button menuitem'), 'list', '관계도') : null,
+    kind ? item(button('', async () => {
+      close();
+      const name = await askFolderName(`${kind} 탭에 새 폴더를 만듭니다.`);
+      if (!folderNameOk(name, kind, folders)) return;
+      await saveFolder(name, kind);
+      await render();
+    }, 'menuitem'), 'plus', '새 폴더') : null,
     item(button('', () => { close(); noteInput.click(); }, 'menuitem'), 'restore', '노트 가져오기'),
     item(link('', '#/trash', 'button menuitem'), 'trash', trashCount ? `휴지통 ${trashCount}` : '휴지통')));
   showDialog(dialog);
@@ -323,7 +348,7 @@ async function notesScreen() {
   find.append(icon('search'));
   find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
   find.setAttribute('aria-pressed', noteSearchOpen);
-  const menu = button('', () => openNotesMenu(all.some(n => n.kind === '캐릭터'), trashCount), 'plain iconbutton');
+  const menu = button('', () => openNotesMenu(all.some(n => n.kind === '캐릭터'), trashCount, kind, folders), 'plain iconbutton');
   menu.append(icon('menu'));
   menu.ariaLabel = '메뉴';
   const list = h('div', {});
@@ -345,7 +370,20 @@ async function notesScreen() {
     const folderRows = groups && !folder ? groups.folders.map(f => folderRow(f, () => { openFolder = f.id; drawList(); })) : [];
     const pick = noteChosen ? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart');
     const heading = folder
-      ? h('h2', {}, button('‹', () => { openFolder = ''; drawList(); }, 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick)
+      ? h('h2', {}, button('‹', () => { openFolder = ''; drawList(); }, 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick,
+        ...(folder.auto ? [] : [
+          button('이름', async () => {
+            const name = await askFolderName('폴더 이름을 바꿉니다.', folder.title);
+            if (!folderNameOk(name, kind, folders, folder.id)) return;
+            await saveFolder(name, kind, folder.id);
+            await render();
+          }, 'plain pickstart'),
+          button('삭제', async () => {
+            if (!await ask(`'${folder.title}' 폴더를 지울까요? 안의 노트 ${rows.length}개는 지워지지 않아요.`, { ok: '지우기', danger: true })) return;
+            await deleteFolder(folder.id);
+            openFolder = '';
+            await render();
+          }, 'plain pickstart')]))
       : h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }), pick);
     list.replaceChildren(notes.length || folderRows.length
       ? h('section', {}, heading, h('ul', {}, ...folderRows, ...rows.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
