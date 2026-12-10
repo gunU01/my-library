@@ -223,13 +223,13 @@ function chooseBar(shown, redraw, moveChoices) {
     const every = notes.every(n => noteChosen.has(n.id));
     for (const note of notes) if (every) noteChosen.delete(note.id); else noteChosen.add(note.id);
     redraw();
-  }, 'plain');
+  }, 'plain pickstart');
   return {
-    // Cancel and select-all sit with the actions at the bottom, where the thumb is.
     top: h('header', { className: 'choosetop' }, title),
-    bottom: h('div', { className: 'bottombar choosebar' },
-      h('div', { className: 'chooseinfo' }, button('취소', () => { noteChosen = null; render(); }, 'plain'), all),
-      h('div', { className: 'chooseactions' }, ...actions)),
+    // The screen puts these two in the tab row and the list heading.
+    cancel: button('취소', () => { noteChosen = null; render(); }, 'plain choosecancel'),
+    all,
+    bottom: h('div', { className: 'bottombar choosebar' }, h('div', { className: 'chooseactions' }, ...actions)),
     update() {
       title.textContent = noteChosen.size ? `${noteChosen.size}개 선택` : '노트 선택';
       all.textContent = shown().length && shown().every(n => noteChosen.has(n.id)) ? '전체 해제' : '전체 선택';
@@ -387,7 +387,7 @@ async function notesScreen() {
     const rows = groups ? [...(folder ? folder.notes : groups.loose)].sort(byRecent) : notes;
     shown = rows;
     const folderRows = groups && !folder ? groups.folders.map(f => folderRow(f, () => { openFolder = f.id; drawList(); })) : [];
-    const pick = noteChosen ? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart');
+    const pick = noteChosen ? choosing?.all ?? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart');
     const heading = folder
       ? h('h2', {}, button('‹', () => { openFolder = ''; drawList(); }, 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick,
         ...(folder.auto ? [] : [
@@ -422,7 +422,10 @@ async function notesScreen() {
     const auto = k === '플롯' || k === '캐릭터';
     return { auto, folders: [...folders.filter(f => f.tab === k), ...(auto ? all.filter(n => n.kind === '세계관') : [])] };
   };
-  if (noteChosen) choosing = chooseBar(() => shown, () => drawList(), moveChoices);
+  if (noteChosen) {
+    choosing = chooseBar(() => shown, () => drawList(), moveChoices);
+    kindTabs.append(choosing.cancel);
+  }
   drawList();
 
   // The keyword table of the search: the preset groups of the open tab (with how many notes use each word),
