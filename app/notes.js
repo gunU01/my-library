@@ -206,8 +206,15 @@ function chooseBar(shown, redraw, moveChoices) {
       await moveNotes(ids, folder);
       await done(`${ids.length}개를 옮겼습니다.`);
     }, 'grow');
+    const create = button('+ 새 폴더', async () => {
+      dialog.close();
+      const id = await createFolder(choices.kind, choices.folders);
+      if (!id) return;
+      await moveNotes(ids, id);
+      await done(`새 폴더로 ${ids.length}개를 옮겼습니다.`);
+    }, 'grow primary');
     const dialog = sheet(`${ids.length}개를 옮길 폴더를 고릅니다.`, h('div', { className: 'row' },
-      pick('', '폴더 밖으로'), ...(choices.auto ? [pick(undefined, '자동으로')] : []),
+      create, pick('', '폴더 밖으로'), ...(choices.auto ? [pick(undefined, '자동으로')] : []),
       ...choices.folders.map(f => pick(f.id, f.title || '이름 없음'))));
   });
   const trash = act(async ids => {
@@ -302,6 +309,15 @@ const folderNameOk = (name, kind, folders, own = '') => {
   return true;
 };
 
+// Asks for a name and makes the folder in this tab. Resolves its id, or null when nothing was made.
+async function createFolder(kind, folders) {
+  const name = await askFolderName(`${kind} 탭에 새 폴더를 만듭니다.`);
+  if (!folderNameOk(name, kind, folders)) return null;
+  const id = newId();
+  await saveFolder(name, kind, id);
+  return id;
+}
+
 function openNotesMenu(hasCharacters, trashCount, kind, folders) {
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
@@ -314,10 +330,7 @@ function openNotesMenu(hasCharacters, trashCount, kind, folders) {
     hasCharacters ? item(link('', '#/map', 'button menuitem'), 'list', '관계도') : null,
     kind ? item(button('', async () => {
       close();
-      const name = await askFolderName(`${kind} 탭에 새 폴더를 만듭니다.`);
-      if (!folderNameOk(name, kind, folders)) return;
-      await saveFolder(name, kind);
-      await render();
+      if (await createFolder(kind, folders)) await render();
     }, 'menuitem'), 'plus', '새 폴더') : null,
     item(button('', () => { close(); noteInput.click(); }, 'menuitem'), 'restore', '노트 가져오기'),
     item(link('', '#/trash', 'button menuitem'), 'trash', trashCount ? `휴지통 ${trashCount}` : '휴지통')));
@@ -403,7 +416,8 @@ async function notesScreen() {
             openFolder = '';
             await render();
           }, 'plain pickstart')]))
-      : h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }), pick);
+      : h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }), pick,
+        ...(groups && !noteChosen ? [button('+ 새 폴더', async () => { if (await createFolder(kind, folders)) await render(); }, 'plain pickstart newfolder')] : []));
     list.replaceChildren(notes.length || folderRows.length
       ? h('section', {}, heading, h('ul', {}, ...folderRows, ...rows.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
       : searching
@@ -420,7 +434,7 @@ async function notesScreen() {
     if (kinds.size !== 1) return null;
     const [k] = kinds;
     const auto = k === '플롯' || k === '캐릭터';
-    return { auto, folders: [...folders.filter(f => f.tab === k), ...(auto ? all.filter(n => n.kind === '세계관') : [])] };
+    return { auto, kind: k, folders: [...folders.filter(f => f.tab === k), ...(auto ? all.filter(n => n.kind === '세계관') : [])] };
   };
   if (noteChosen) {
     choosing = chooseBar(() => shown, () => drawList(), moveChoices);
