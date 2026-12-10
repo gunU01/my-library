@@ -459,9 +459,7 @@ async function notesScreen() {
         h('span', { className: 'spacer' }),
         ...(groups && !noteChosen ? [tool('newfolder', '새 폴더', async () => { if (await createFolder(kind, folders)) await render(); })] : []),
         pick);
-    const hint = folder && !rows.length
-      ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '폴더가 비어 있어요' })), button('노트 담기', addHere, 'primary'))
-      : null;
+    const hint = folder && !rows.length ? h('p', { className: 'emptyfolder', textContent: '빈 폴더에요' }) : null;
     list.replaceChildren(notes.length || folderRows.length
       ? h('section', {}, heading, h('ul', {}, ...folderRows, ...rows.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)), hint)
       : searching
