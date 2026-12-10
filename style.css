@@ -552,3 +552,7 @@ dialog.ask .notetools button.remove { color: #e06a5f; }
 .pickstart.newfolder { margin-right: 14px; }
 dialog.ask .smallrow { justify-content: flex-end; }
 dialog.ask .smallrow button { min-height: 38px; min-width: 72px; padding: 4px 16px; border-radius: 10px; font-size: 14px; }
+li.folder a { transition: opacity .15s, transform .15s; }
+li.folder a:active { opacity: .6; transform: scale(.98); }
+li.folder strong .icon { transition: color .15s, transform .15s; }
+li.folder a:active strong .icon, li.folder a:hover strong .icon { color: var(--accent); transform: scale(1.15); }
