@@ -295,8 +295,8 @@ async function emptyOldTrash() {
 function askFolderName(message, value = '') {
   return new Promise(resolve => {
     const input = h('input', { type: 'text', value, placeholder: '폴더 이름', ariaLabel: '폴더 이름' });
-    const dialog = sheet(message, input, h('div', { className: 'row' },
-      button('취소', () => dialog.close(''), 'grow'), button('저장', () => dialog.close('ok'), 'primary grow')));
+    const dialog = sheet(message, input, h('div', { className: 'row smallrow' },
+      button('취소', () => dialog.close('')), button('저장', () => dialog.close('ok'), 'primary')));
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'ok' ? input.value.trim() : null));
     input.focus();
   });
