@@ -549,10 +549,17 @@ dialog.ask .notetools button.remove { color: #e06a5f; }
 .choosebar .chooseactions button { min-height: 46px; border: 1px solid #333; background: transparent; font-size: 14px; }
 .choosebar .chooseactions button.remove { color: #e06a5f; border-color: #4a2a27; }
 .choosebar .chooseactions button:disabled { opacity: .4; }
-.pickstart.newfolder { margin-right: 14px; }
 dialog.ask .smallrow { justify-content: flex-end; }
 dialog.ask .smallrow button { min-height: 38px; min-width: 72px; padding: 4px 16px; border-radius: 10px; font-size: 14px; }
 li.folder a { transition: opacity .15s, transform .15s; }
 li.folder a:active { opacity: .6; transform: scale(.98); }
 li.folder strong .icon { transition: color .15s, transform .15s; }
 li.folder a:active strong .icon, li.folder a:hover strong .icon { color: var(--accent); transform: scale(1.15); }
+h2.headrow { display: flex; align-items: center; gap: 6px; min-height: 36px; }
+h2.headrow .spacer { flex: 1; }
+h2.headrow .headicon { display: grid; place-items: center; min-width: 36px; min-height: 36px; padding: 0; border: 0; color: var(--sub); }
+h2.headrow .headicon .icon { width: 20px; height: 20px; }
+h2.headrow .headicon:first-child { margin-left: -8px; color: var(--fg); }
+.addlist { max-height: 45vh; overflow-y: auto; }
+.addlist button[aria-pressed="true"]::after { content: '✓'; margin-left: auto; }
+.addlist button:disabled, dialog.ask .smallrow button:disabled { opacity: .4; }

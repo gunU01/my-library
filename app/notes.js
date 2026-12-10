@@ -315,6 +315,31 @@ async function createFolder(kind, folders) {
   return id;
 }
 
+// Picks notes of the tab to put into this folder.
+function addToFolder(folder, notes) {
+  if (!notes.length) return toast('담을 노트가 없어요.');
+  const picked = new Set();
+  const add = button('담기', async () => {
+    dialog.close();
+    await moveNotes([...picked], folder.id);
+    await render();
+    toast(`${picked.size}개를 담았습니다.`);
+  }, 'primary');
+  add.disabled = true;
+  const rows = notes.map(note => {
+    const row = button(note.title || '제목 없음', () => {
+      if (picked.has(note.id)) picked.delete(note.id); else picked.add(note.id);
+      row.classList.toggle('current', picked.has(note.id));
+      row.setAttribute('aria-pressed', picked.has(note.id));
+      add.disabled = !picked.size;
+    }, 'listrow');
+    row.setAttribute('aria-pressed', false);
+    return row;
+  });
+  const dialog = sheet(`'${folder.title}'에 담을 노트를 고릅니다.`, h('div', { className: 'addlist' }, ...rows),
+    h('div', { className: 'row smallrow' }, button('취소', () => dialog.close()), add));
+}
+
 function openNotesMenu(hasCharacters, trashCount, kind, folders) {
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
@@ -404,26 +429,41 @@ async function notesScreen() {
     const rows = groups ? [...(folder ? folder.notes : groups.loose)].sort(byRecent) : notes;
     shown = rows;
     const folderRows = groups && !folder ? groups.folders.map(f => folderRow(f, () => showFolder(f.id))) : [];
-    const pick = noteChosen ? choosing?.all ?? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart');
+    const tool = (name, label, onclick) => {
+      const node = button('', onclick, 'plain headicon');
+      node.append(icon(name));
+      node.ariaLabel = node.title = label;
+      return node;
+    };
+    // Choosing needs something to choose, so an empty list offers no select button.
+    const pick = noteChosen ? choosing?.all ?? '' : rows.length ? tool('select', '선택', () => { noteChosen = new Set(); render(); }) : '';
+    const addHere = folder && (() => addToFolder(folder, all.filter(n => n.kind === kind && !folder.notes.includes(n)).sort(byRecent)));
+    const rename = async () => {
+      const name = await askFolderName('폴더 이름을 바꿉니다.', folder.title);
+      if (!folderNameOk(name, kind, folders, folder.id)) return;
+      await saveFolder(name, kind, folder.id);
+      await render();
+    };
+    const remove = async () => {
+      if (!await ask(`'${folder.title}' 폴더를 지울까요? 안의 노트 ${rows.length}개는 지워지지 않아요.`, { ok: '지우기', danger: true })) return;
+      await deleteFolder(folder.id);
+      openFolder = '';
+      await render();
+    };
     const heading = folder
-      ? h('h2', {}, button('‹', () => showFolder(''), 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick,
-        ...(folder.auto ? [] : [
-          button('이름', async () => {
-            const name = await askFolderName('폴더 이름을 바꿉니다.', folder.title);
-            if (!folderNameOk(name, kind, folders, folder.id)) return;
-            await saveFolder(name, kind, folder.id);
-            await render();
-          }, 'plain pickstart'),
-          button('삭제', async () => {
-            if (!await ask(`'${folder.title}' 폴더를 지울까요? 안의 노트 ${rows.length}개는 지워지지 않아요.`, { ok: '지우기', danger: true })) return;
-            await deleteFolder(folder.id);
-            openFolder = '';
-            await render();
-          }, 'plain pickstart')]))
-      : h('h2', {}, searching ? '검색 결과 ' : kind ? kind + ' ' : '내 노트 ', h('em', { textContent: notes.length }), pick,
-        ...(groups && !noteChosen ? [button('+ 새 폴더', async () => { if (await createFolder(kind, folders)) await render(); }, 'plain pickstart newfolder')] : []));
+      ? h('h2', { className: 'headrow' }, tool('prev', '목록으로', () => showFolder('')), folder.title, h('em', { textContent: rows.length }),
+        h('span', { className: 'spacer' }),
+        ...(noteChosen ? [] : [tool('plus', '노트 담기', addHere), ...(folder.auto ? [] : [tool('edit', '이름 바꾸기', rename), tool('trash', '폴더 삭제', remove)])]),
+        pick)
+      : h('h2', { className: 'headrow' }, searching ? '검색 결과' : kind || '내 노트', h('em', { textContent: notes.length }),
+        h('span', { className: 'spacer' }),
+        ...(groups && !noteChosen ? [tool('newfolder', '새 폴더', async () => { if (await createFolder(kind, folders)) await render(); })] : []),
+        pick);
+    const hint = folder && !rows.length
+      ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '폴더가 비어 있어요' })), button('노트 담기', addHere, 'primary'))
+      : null;
     list.replaceChildren(notes.length || folderRows.length
-      ? h('section', {}, heading, h('ul', {}, ...folderRows, ...rows.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)))
+      ? h('section', {}, heading, h('ul', {}, ...folderRows, ...rows.map(noteChosen ? note => chooseRow(note, drawList) : noteRow)), hint)
       : searching
         ? h('div', { className: 'empty' }, h('p', {}, h('strong', { textContent: '찾는 노트가 없어요' })))
         : h('div', { className: 'empty' },
