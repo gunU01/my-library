@@ -384,6 +384,13 @@ async function notesScreen() {
   const texts = new Map(); // each note's searchable text, put together once rather than on every letter
   const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);
   const hasTag = (note, tag) => (note.keywords ?? []).some(k => tagKey(k) === tagKey(tag));
+  // Going into a folder brings its notes in from the right, going back from the left.
+  const showFolder = id => {
+    const from = id ? 28 : -28;
+    openFolder = id;
+    drawList();
+    if (!still()) list.animate({ opacity: [0, 1], transform: [`translateX(${from}px)`, 'none'] }, { duration: 240, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  };
   const byRecent = (a, b) => Boolean(b.pinned) - Boolean(a.pinned) || b.updated - a.updated;
   const drawList = () => {
     const words = noteQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -396,10 +403,10 @@ async function notesScreen() {
     const folder = groups?.folders.find(f => f.id === openFolder);
     const rows = groups ? [...(folder ? folder.notes : groups.loose)].sort(byRecent) : notes;
     shown = rows;
-    const folderRows = groups && !folder ? groups.folders.map(f => folderRow(f, () => { openFolder = f.id; drawList(); })) : [];
+    const folderRows = groups && !folder ? groups.folders.map(f => folderRow(f, () => showFolder(f.id))) : [];
     const pick = noteChosen ? choosing?.all ?? '' : button('선택', () => { noteChosen = new Set(); render(); }, 'plain pickstart');
     const heading = folder
-      ? h('h2', {}, button('‹', () => { openFolder = ''; drawList(); }, 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick,
+      ? h('h2', {}, button('‹', () => showFolder(''), 'plain'), ' ', folder.title, ' ', h('em', { textContent: rows.length }), pick,
         ...(folder.auto ? [] : [
           button('이름', async () => {
             const name = await askFolderName('폴더 이름을 바꿉니다.', folder.title);
