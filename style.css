@@ -552,3 +552,4 @@ dialog.ask .notetools button.remove { color: #e06a5f; }
 .choosebar .chooseactions button { min-height: 46px; border: 1px solid #333; background: transparent; font-size: 14px; }
 .choosebar .chooseactions button.remove { color: #e06a5f; border-color: #4a2a27; }
 .choosebar .chooseactions button:disabled { opacity: .4; }
+.pickstart.newfolder { margin-right: 14px; }

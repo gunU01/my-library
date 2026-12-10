@@ -12,7 +12,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `allFolders` `saveFolder` `moveNotes` `deleteFolder` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
 | `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
-| `notes.js` | `notesScreen` `folderRow` `askFolderName` `folderNameOk` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
+| `notes.js` | `notesScreen` `folderRow` `askFolderName` `createFolder` `folderNameOk` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
 | `rich.js` | Bold and color in notes `styled` `richBox` `selected` |
 | `map.js` | `mapScreen` |
 | `note-form.js` | `noteForm` |
