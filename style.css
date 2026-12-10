@@ -553,3 +553,5 @@ dialog.ask .notetools button.remove { color: #e06a5f; }
 .choosebar .chooseactions button.remove { color: #e06a5f; border-color: #4a2a27; }
 .choosebar .chooseactions button:disabled { opacity: .4; }
 .pickstart.newfolder { margin-right: 14px; }
+dialog.ask .smallrow { justify-content: flex-end; }
+dialog.ask .smallrow button { min-height: 38px; min-width: 72px; padding: 4px 16px; border-radius: 10px; font-size: 14px; }
