@@ -67,11 +67,8 @@ function notePreview(note) {
 // A folder in the list: its name and how many notes it holds. Automatic folders are named after a world.
 function folderRow(folder, open) {
   const anchor = h('a', { href: '#/notes', onclick: event => { event.preventDefault(); open(); } },
-    h('span', { className: 'foldericon' }, icon('folder')),
-    h('span', { className: 'foldertext' },
-      h('strong', { textContent: folder.title || '이름 없음' }),
-      h('small', { textContent: [folder.auto ? '세계관 폴더' : '폴더', folder.notes.length + '개'].join(' · ') })),
-    icon('next'));
+    h('strong', {}, icon('folder'), folder.title || '이름 없음'),
+    h('small', { textContent: [folder.auto ? '세계관 폴더' : '폴더', folder.notes.length + '개'].join(' · ') }));
   return h('li', { className: 'note folder' }, anchor);
 }
 
