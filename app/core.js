@@ -43,10 +43,11 @@ const TRASH_DAYS = 30;
 const getNote = id => run('readonly', s => s.get(id), 'notes');
 const saveNote = note => run('readwrite', s => s.put(note), 'notes').then(libraryChanged);
 const removeNote = id => run('readwrite', s => s.delete(id), 'notes').then(libraryChanged);
+const putNotes = notes => run('readwrite', s => { for (const note of notes) s.put(note); return s.count(); }, 'notes');
 // Changes several stored notes in one go: `change` gets each note and returns what to store.
 const changeNotes = (ids, change) => locked(async () => {
   const picked = (await storedNotes()).filter(n => ids.includes(n.id));
-  await run('readwrite', s => { for (const note of picked) s.put({ ...change(note), updated: Date.now() }); return s.count(); }, 'notes');
+  await putNotes(picked.map(note => ({ ...change(note), updated: Date.now() })));
   libraryChanged();
 });
 const trashNotes = ids => changeNotes(ids, note => ({ ...note, deleted: Date.now() }));

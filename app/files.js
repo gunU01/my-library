@@ -64,10 +64,10 @@ txtInput.onchange = async () => {
     for (const file of files) {
       const text = decodeText(await file.arrayBuffer());
       if (!text.trim()) continue;
-      const name = file.name.replace(/\.txt$/i, '');
+      const name = dropTxt(file.name);
       let parts = splitEpisodes(text);
-      if (!(parts.length > 1 && await ask(`${file.name}: ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' }))) {
-        parts = [{ title: name, text: text.replace(/\r\n?/g, '\n').trimEnd() }];
+      if (!(parts.length > 1 && await askSplit(`${file.name}: `, parts))) {
+        parts = [{ title: name, text: cleanText(text) }];
       }
       added.push(...parts.map(p => ({ id: newId(), added: Date.now(), ...p })));
     }
@@ -92,7 +92,7 @@ async function importNotes(files) {
     const now = await plan(); // sync may have changed the notes while the question was open
     const updated = Date.now();
     const notes = [...now.add.map(n => ({ id: newId(), ...n, updated })), ...now.update.map(n => ({ ...n, updated }))];
-    await run('readwrite', s => { for (const note of notes) s.put(note); return s.count(); }, 'notes');
+    await putNotes(notes);
     return now;
   });
   libraryChanged();
@@ -158,7 +158,7 @@ backupInput.onchange = async () => {
         const next = Sync.mergeNotes({}, keyed(data.notes), local);
         const changed = Object.keys(next).filter(id => !Sync.same(local[id], next[id]));
         noteCount = changed.length;
-        await run('readwrite', s => { for (const id of changed) s.put(next[id]); return s.count(); }, 'notes');
+        await putNotes(changed.map(id => next[id]));
       });
       if (noteCount) libraryChanged();
     }

@@ -72,11 +72,13 @@ function folderRow(folder, open) {
   return h('li', { className: 'note folder' }, anchor);
 }
 
+const starred = note => (note.pinned ? '★ ' : '') + noteName(note);
+
 function noteRow(note) {
   return h('li', { className: 'note' }, h('a', { href: '#/note/' + note.id },
-    h('strong', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
+    h('strong', { textContent: starred(note) }),
     h('small', { textContent: [note.kind, notePreview(note)].filter(Boolean).join(' · ') }),
-    note.keywords?.length ? h('small', { className: 'tagline', textContent: note.keywords.map(k => '#' + k).join(' ') }) : null));
+    note.keywords?.length ? h('small', { className: 'tagline', textContent: tagLine(note.keywords) }) : null));
 }
 
 // A note as text only, so reading it cannot change it.
@@ -87,7 +89,7 @@ async function noteView(id) {
   const all = await allNotes();
   const works = await allWorks();
   const find = other => all.find(n => n.id === other);
-  const noteLink = n => h('a', { href: '#/note/' + n.id, textContent: n.title || '제목 없음' });
+  const noteLink = n => h('a', { href: '#/note/' + n.id, textContent: noteName(n) });
   const parts = [];
   const section = (label, ...nodes) => { if (nodes.length) parts.push(h('h3', { textContent: label }), ...nodes); };
   const text = value => h('p', {}, ...styled(value.trim()));
@@ -128,8 +130,8 @@ async function noteView(id) {
 
   const article = h('article', { className: 'noteview' },
     note.image ? h('img', { src: note.image, alt: '' }) : null,
-    h('h2', { textContent: (note.pinned ? '★ ' : '') + (note.title || '제목 없음') }),
-    note.keywords?.length ? h('small', { textContent: note.keywords.map(k => '#' + k).join(' ') }) : null,
+    h('h2', { textContent: starred(note) }),
+    note.keywords?.length ? h('small', { textContent: tagLine(note.keywords) }) : null,
     ...parts);
   const view = h('div', { className: 'pager' }, article);
   const number = h('output', { className: 'pagenumber', ariaLabel: '페이지' });
@@ -261,7 +263,7 @@ function chooseRow(note, redraw) {
 async function trashScreen() {
   const notes = (await storedNotes()).filter(n => n.deleted).sort((a, b) => b.deleted - a.deleted);
   const rows = notes.map(note => h('li', { className: 'note trashrow' },
-    h('strong', { textContent: note.title || '제목 없음' }),
+    h('strong', { textContent: noteName(note) }),
     h('small', { textContent: `${note.kind} · ${new Date(note.deleted).toLocaleDateString('ko')} 삭제` }),
     h('div', { className: 'row' },
       button('복원', async () => {
@@ -270,7 +272,7 @@ async function trashScreen() {
         toast('복원했습니다.');
       }, 'plain'),
       button('완전히 삭제', async () => {
-        if (!await ask(`"${note.title || '제목 없음'}" 노트를 완전히 지울까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
+        if (!await ask(`"${noteName(note)}" 노트를 완전히 지울까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
         await locked(() => removeNote(note.id));
         await render();
       }, 'plain remove'))));
@@ -327,7 +329,7 @@ function addToFolder(folder, notes) {
   }, 'primary');
   add.disabled = true;
   const rows = notes.map(note => {
-    const row = button(note.title || '제목 없음', () => {
+    const row = button(noteName(note), () => {
       if (picked.has(note.id)) picked.delete(note.id); else picked.add(note.id);
       row.classList.toggle('current', picked.has(note.id));
       row.setAttribute('aria-pressed', picked.has(note.id));
