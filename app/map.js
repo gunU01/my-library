@@ -296,7 +296,7 @@ async function mapScreen() {
   const goTo = (target, ms = 280) => {
     cancelAnimationFrame(tween);
     const from = { ...vb }, start = performance.now();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0;
+    if (still()) ms = 0;
     if (!ms) { Object.assign(vb, target); show(); return; } // no animation: jump straight there
     const step = now => {
       const t = ms ? Math.min(1, (now - start) / ms) : 1, k = 1 - (1 - t) ** 3;

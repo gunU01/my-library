@@ -133,19 +133,15 @@ function readScreen(work, episode) {
   gear.ariaLabel = '읽기 설정';
   gear.setAttribute('aria-expanded', false);
 
-  const edit = link('', `#/edit/${work.id}/${episode.id}`, 'button plain iconbutton');
-  edit.append(icon('edit'));
-  edit.ariaLabel = '이 회차 수정';
-  const remove = button('', async () => {
+  const edit = iconed(link('', `#/edit/${work.id}/${episode.id}`, 'button plain iconbutton'), 'edit', '이 회차 수정');
+  const remove = iconed(button('', async () => {
     if (!await ask(`"${episode.title}"을 삭제할까요? 되돌릴 수 없습니다.${syncNote()}`, { ok: '삭제', danger: true })) return;
     await locked(async () => {
       const fresh = await getWork(work.id);
       if (fresh) await saveWork({ ...fresh, episodes: fresh.episodes.filter(e => e.id !== episode.id) });
     });
     location.replace('#/work/' + work.id);
-  }, 'plain iconbutton');
-  remove.append(icon('trash'));
-  remove.ariaLabel = '이 회차 삭제';
+  }, 'plain iconbutton'), 'trash', '이 회차 삭제');
 
   const article = h('article', {}, ...episodeText(episode));
   const view = h('div', { className: 'pager' }, article);

@@ -343,9 +343,7 @@ function addToFolder(folder, notes) {
 function openNotesMenu(hasCharacters, trashCount, kind, folders) {
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
-  const closeButton = button('', close, 'plain iconbutton');
-  closeButton.append(icon('close'));
-  closeButton.ariaLabel = '메뉴 닫기';
+  const closeButton = iconed(button('', close, 'plain iconbutton'), 'close', '메뉴 닫기');
   const item = (node, name, title) => { node.append(icon(name), title); return node; };
   dialog.append(h('div', {},
     h('header', {}, h('h1', { textContent: '메뉴' }), closeButton),
@@ -386,10 +384,8 @@ async function notesScreen() {
     tab.setAttribute('aria-pressed', name === kind);
     return tab;
   }));
-  const create = link('', '#/note/new', 'button plain iconbutton');
-  create.append(icon('plus'));
-  create.ariaLabel = '새 노트';
-  const find = button('', async () => {
+  const create = iconed(link('', '#/note/new', 'button plain iconbutton'), 'plus', '새 노트');
+  const find = iconed(button('', async () => {
     find.disabled = true; // no second tap while the search box fades out
     const boxes = () => [...document.querySelectorAll('.notesearch, .notekeys')];
     await Promise.all(boxes().map(vanish));
@@ -398,13 +394,9 @@ async function notesScreen() {
     await render();
     if (!still()) boxes().forEach(box => box.animate({ opacity: [0, 1] }, 200));
     document.querySelector('.notesearch')?.focus();
-  }, 'plain iconbutton');
-  find.append(icon('search'));
-  find.ariaLabel = noteSearchOpen ? '검색 닫기' : '검색';
+  }, 'plain iconbutton'), 'search', noteSearchOpen ? '검색 닫기' : '검색');
   find.setAttribute('aria-pressed', noteSearchOpen);
-  const menu = button('', () => openNotesMenu(all.some(n => n.kind === '캐릭터'), trashCount, kind, folders), 'plain iconbutton');
-  menu.append(icon('menu'));
-  menu.ariaLabel = '메뉴';
+  const menu = iconed(button('', () => openNotesMenu(all.some(n => n.kind === '캐릭터'), trashCount, kind, folders), 'plain iconbutton'), 'menu', '메뉴');
   const list = h('div', {});
   const texts = new Map(); // each note's searchable text, put together once rather than on every letter
   const textOf = note => texts.get(note) ?? texts.set(note, noteText(note, names)).get(note);

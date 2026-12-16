@@ -5,9 +5,7 @@ async function openMenu(works) {
   const notes = await storedNotes();
   const dialog = h('dialog', { className: 'drawer' });
   const close = () => dialog.close();
-  const closeButton = button('', close, 'plain iconbutton');
-  closeButton.append(icon('close'));
-  closeButton.ariaLabel = '메뉴 닫기';
+  const closeButton = iconed(button('', close, 'plain iconbutton'), 'close', '메뉴 닫기');
   const create = link('', '#/new', 'button menuitem');
   create.append(icon('plus'), '새 작품');
   const sync = syncConfig() ? button('', () => syncNow(), 'menuitem') : null;
@@ -39,14 +37,10 @@ async function libraryScreen() {
     return tab;
   }));
   const shared = await sharedItems();
-  const find = link('', '#/search', 'button plain find');
-  find.append(icon('search'));
-  find.ariaLabel = '검색';
+  const find = iconed(link('', '#/search', 'button plain find'), 'search', '검색');
   find.onclick = () => { if (KEYWORDS[genre]) keywordTab = genre; };
 
-  const menu = button('', () => openMenu([...all]), 'plain iconbutton');
-  menu.append(icon('menu'));
-  menu.ariaLabel = '메뉴';
+  const menu = iconed(button('', () => openMenu([...all]), 'plain iconbutton'), 'menu', '메뉴');
 
   return [
     shelfHeader('A', find, menu),
