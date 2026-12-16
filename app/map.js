@@ -167,7 +167,7 @@ async function mapScreen() {
   const W = maxX - minX + 2 * PAD, top = maxY - minY + 2 * PAD;
   const boxes = finalRings.map(({ c, mid, R }) => {
     const [cx, cy] = [mid[0] + shift[0], mid[1] + shift[1]];
-    const label = `${c.world.title || '제목 없음'}  ${c.ids.length}`;
+    const label = `${noteName(c.world)}  ${c.ids.length}`;
     const fs = Math.round(Math.min(30, Math.max(14, R * 0.085))); // a big world gets a bigger name, so it still reads zoomed out
     const tabWidth = 24 + [...label].length * fs * 0.8, tabHeight = fs * 1.9;
     return svgEl('g', {},
@@ -389,8 +389,8 @@ async function mapScreen() {
     for (const [e] of lineOf) if ((e.a === selected || e.b === selected) && e.word) topLayer.append(svgEl('text', { x: e.at[0], y: e.at[1], class: 'seltag', fill: e.color }, e.word));
     const me = byId.get(selected);
     const rels = [...edges.values()].filter(e => e.a === selected || e.b === selected)
-      .map(e => `[${e.type}] ${byId.get(e.a === selected ? e.b : e.a).title || '제목 없음'}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
-    card.replaceChildren(h('strong', { textContent: me.title || '제목 없음' }), h('small', { textContent: [subtitle(selected), ...rels].filter(Boolean).join('\n') }),
+      .map(e => `[${e.type}] ${noteName(byId.get(e.a === selected ? e.b : e.a))}${e.labels.length ? ' · ' + e.labels.join(' / ') : ''}`);
+    card.replaceChildren(h('strong', { textContent: noteName(me) }), h('small', { textContent: [subtitle(selected), ...rels].filter(Boolean).join('\n') }),
       link('노트 열기 ›', '#/note/' + selected, 'button plain'));
   };
   for (const [edge, g] of lineOf) {

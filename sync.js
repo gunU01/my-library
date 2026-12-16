@@ -35,6 +35,9 @@
     return both(base, mine, theirs);
   }
 
+  // The id of a copy depends on its content, so retrying never makes a second one.
+  const conflictCopy = (id, ours) => ({ ...ours, id: `${id}-c${hash(stable(ours))}`, title: `${ours.title} (충돌 사본)` });
+
   function mergeEpisodes(base = [], mine, theirs) {
     const b = byId(base), m = byId(mine), t = byId(theirs);
     const ids = list => list.map(e => e.id);
@@ -45,8 +48,7 @@
     for (const id of order) {
       let copy = null;
       const kept = choose(b.get(id), m.get(id), t.get(id), (_, ours, other) => {
-        // The id of the copy depends on its content, so retrying never makes a second one.
-        copy = { ...ours, id: `${id}-c${hash(stable(ours))}`, title: `${ours.title} (충돌 사본)` };
+        copy = conflictCopy(id, ours);
         return other;
       });
       if (kept) result.push(kept);
@@ -98,7 +100,7 @@
     for (const id of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
       let copy = null;
       const kept = choose(base[id], mine[id], theirs[id], (_, ours, other) => {
-        copy = { ...ours, id: `${id}-c${hash(stable(ours))}`, title: `${ours.title} (충돌 사본)` };
+        copy = conflictCopy(id, ours);
         return other;
       });
       if (kept) result[id] = kept;

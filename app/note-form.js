@@ -23,7 +23,7 @@ async function noteForm(id) {
   // A derived note points at its source: a world at the world it is based on, a character at its character.
   let parentId = note?.parent ?? '';
   let originId = note?.origin ?? '';
-  const titleOf = id => all.find(n => n.id === id)?.title || '제목 없음';
+  const titleOf = id => noteName(all.find(n => n.id === id));
   // Saves first, then leaves for another screen.
   const saveAndGo = async hash => {
     if (!await persist()) return;
@@ -32,13 +32,13 @@ async function noteForm(id) {
   };
   const openNote = id => saveAndGo('#/note/' + id);
   const noteLinks = (label, notes) => notes.length ? [h('label', { className: 'field', textContent: label }),
-    h('ul', { className: 'usedin' }, ...notes.map(n => h('li', {}, h('a', { href: '#/note/' + n.id, textContent: n.title || '제목 없음' }))))] : [];
+    h('ul', { className: 'usedin' }, ...notes.map(n => h('li', {}, h('a', { href: '#/note/' + n.id, textContent: noteName(n) }))))] : [];
   const parentBox = h('div', {});
   const drawParent = () => {
     const options = all.filter(n => n.kind === '세계관' && n.id !== noteId && n.parent !== noteId);
     if (!trashed.has(parentId) && !options.some(n => n.id === parentId)) parentId = '';
     const select = h('select', { className: 'readselect', ariaLabel: '상위 세계관', onchange: () => { parentId = select.value; drawParent(); } },
-      h('option', { value: '', textContent: '없음 (독립된 세계)' }), ...options.map(n => h('option', { value: n.id, textContent: n.title || '제목 없음' })));
+      h('option', { value: '', textContent: '없음 (독립된 세계)' }), ...options.map(n => h('option', { value: n.id, textContent: noteName(n) })));
     select.value = parentId;
     parentBox.replaceChildren(h('label', { className: 'field', textContent: '상위 세계관' }), select,
       ...(parentId ? [button(`상위 세계관 「${titleOf(parentId)}」 열기 ›`, () => openNote(parentId), 'plain')] : []),
@@ -103,18 +103,18 @@ async function noteForm(id) {
     const world = id => worldChoices.find(n => n.id === id);
     const person = id => otherCharacters.find(n => n.id === id);
     const worldPicker = h('div', { className: 'linkpick' }, ...(worldChoices.length
-      ? worldChoices.filter(n => !worldIds.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { worldIds.add(n.id); drawCharacter(); }, 'choicebox'))
+      ? worldChoices.filter(n => !worldIds.has(n.id)).map(n => button('+ ' + noteName(n), () => { worldIds.add(n.id); drawCharacter(); }, 'choicebox'))
       : [h('p', { className: 'hint', textContent: '세계관 노트를 먼저 만들면 여기서 고를 수 있어요.' })]));
     const worldsOf = n => (n.worlds ?? []).map(w => all.find(x => x.id === w)?.title).filter(Boolean).join(', ');
     const originOptions = otherCharacters.filter(n => n.origin !== noteId);
     if (!trashed.has(originId) && !originOptions.some(n => n.id === originId)) originId = '';
     const originSelect = h('select', { className: 'readselect', ariaLabel: '바탕이 된 인물', onchange: () => { originId = originSelect.value; drawCharacter(); } },
       h('option', { value: '', textContent: '없음 (새 인물)' }),
-      ...originOptions.map(n => h('option', { value: n.id, textContent: (n.title || '제목 없음') + (worldsOf(n) ? ` · ${worldsOf(n)}` : '') })));
+      ...originOptions.map(n => h('option', { value: n.id, textContent: noteName(n) + (worldsOf(n) ? ` · ${worldsOf(n)}` : '') })));
     originSelect.value = originId;
     const rows = relations.filter(r => person(r.to)).map(r => h('div', { className: 'relrow' },
       h('div', { className: 'relhead' },
-        h('strong', { textContent: person(r.to).title || '제목 없음' }),
+        h('strong', { textContent: noteName(person(r.to)) }),
         button('✕', async event => { await leave(event.target.closest('.relrow')); relations.splice(relations.indexOf(r), 1); drawCharacter(); }, 'plain mini')),
       h('input', { type: 'text', value: r.label, placeholder: '관계 (예: 라이벌)', ariaLabel: '관계', oninput: event => { r.label = event.target.value; } }),
       h('small', { textContent: '종류 (선 색)' }),
@@ -134,7 +134,7 @@ async function noteForm(id) {
       }))));
     const related = new Set(relations.map(r => r.to));
     const relPicker = h('div', { className: 'linkpick' }, ...(otherCharacters.length
-      ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + (n.title || '제목 없음'), () => { relations.push({ to: n.id, label: '', dir: 'none' }); drawCharacter(); }, 'choicebox'))
+      ? otherCharacters.filter(n => !related.has(n.id)).map(n => button('+ ' + noteName(n), () => { relations.push({ to: n.id, label: '', dir: 'none' }); drawCharacter(); }, 'choicebox'))
       : [h('p', { className: 'hint', textContent: '다른 캐릭터 노트를 만들면 여기서 관계를 이을 수 있어요.' })]));
     portraitBox.replaceChildren(
       h('label', { className: 'field', textContent: '사진 (관계도에 나와요)' }),
@@ -143,12 +143,12 @@ async function noteForm(id) {
         button('사진 고르기', () => portraitPick.click()), portrait ? button('빼기', () => { portrait = ''; portraitPick.value = ''; drawCharacter(); }, 'plain') : null, portraitPick));
     worldSection.content.replaceChildren(...[
       h('label', { className: 'field', textContent: '소속 세계관' }),
-      h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${n.title || '제목 없음'} ✕`, async event => { await leave(event.target); worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
+      h('div', { className: 'tags' }, ...[...worldIds].map(world).filter(Boolean).map(n => button(`${noteName(n)} ✕`, async event => { await leave(event.target); worldIds.delete(n.id); drawCharacter(); }, 'chip'))),
       worldPicker,
       h('label', { className: 'field', textContent: '바탕이 된 인물' }), originSelect,
       originId ? button(`바탕 「${titleOf(originId)}」 열기 ›`, () => openNote(originId), 'plain') : null,
       ...noteLinks('이 인물에서 나온 인물', all.filter(n => n.kind === '캐릭터' && n.origin === noteId))].filter(Boolean));
-    worldSection.summary.textContent = [...worldIds].map(world).filter(Boolean).map(n => n.title || '제목 없음').join(', ');
+    worldSection.summary.textContent = [...worldIds].map(world).filter(Boolean).map(n => noteName(n)).join(', ');
     relationSection.content.replaceChildren(
       h('p', { className: 'hint', textContent: '관계도의 선이 돼요. 종류는 선 색, 화살표는 따로 정해요.' }), ...rows, relPicker);
     relationSection.summary.textContent = rows.length ? `${rows.length}명` : '';
@@ -286,9 +286,9 @@ async function noteForm(id) {
     const picker = h('div', { className: 'linkpick' });
     const drawLinks = () => {
       const linked = [...links].map(known).filter(Boolean);
-      chips.replaceChildren(...linked.map(n => button(`${n.kind} · ${n.title || '제목 없음'} ✕`, async event => { await leave(event.target); links.delete(n.id); drawLinks(); }, 'chip')));
+      chips.replaceChildren(...linked.map(n => button(`${n.kind} · ${noteName(n)} ✕`, async event => { await leave(event.target); links.delete(n.id); drawLinks(); }, 'chip')));
       const free = linkable.filter(n => !links.has(n.id));
-      picker.replaceChildren(...(linkable.length ? free.map(n => button(`+ ${n.kind} · ${n.title || '제목 없음'}`, () => { links.add(n.id); drawLinks(); }, 'choicebox'))
+      picker.replaceChildren(...(linkable.length ? free.map(n => button(`+ ${n.kind} · ${noteName(n)}`, () => { links.add(n.id); drawLinks(); }, 'choicebox'))
         : [h('p', { className: 'hint', textContent: '캐릭터나 세계관 노트를 먼저 만들면 여기서 연결할 수 있어요.' })]));
     };
     drawLinks();
@@ -352,7 +352,7 @@ async function noteForm(id) {
       h('strong', { textContent: block.title || '제목 없는 블록' }),
       h('span', { textContent: plainStyle(block.body).trim().split('\n')[0] }),
       block.links.map(known).filter(Boolean).length
-        ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => n.title || '제목 없음').join(' · ') }) : null,
+        ? h('small', { textContent: block.links.map(known).filter(Boolean).map(n => noteName(n)).join(' · ') }) : null,
       works.some(w => w.id === block.read?.work) ? h('small', { className: 'readmark', textContent: '원고 · ' + works.find(w => w.id === block.read.work).title }) : null);
     const blocks = parts.reduce((sum, part) => sum + part.blocks.length, 0);
     const letters = parts.reduce((sum, part) => sum + part.blocks.reduce((n, block) => n + plainStyle(block.body).length, 0), 0);
@@ -470,7 +470,7 @@ async function noteForm(id) {
       h('label', { htmlFor: 'note-title', className: 'field', textContent: form.title[0] }), title,
       ...content,
       ...(used.length ? [h('label', { className: 'field', textContent: '이 노트가 나오는 플롯' }),
-        h('ul', { className: 'usedin' }, ...used.map(u => h('li', {}, h('a', { href: '#/note/' + u.plot.id, textContent: `${u.plot.title || '제목 없음'} › ${u.part.title || '파트'} › ${u.block.title || '블록'}` }))))] : [])].filter(Boolean));
+        h('ul', { className: 'usedin' }, ...used.map(u => h('li', {}, h('a', { href: '#/note/' + u.plot.id, textContent: `${noteName(u.plot)} › ${u.part.title || '파트'} › ${u.block.title || '블록'}` }))))] : [])].filter(Boolean));
     body.ariaLabel = form.fields.length ? '메모' : '내용';
     body.className = form.fields.length ? 'body memo' : 'body';
     body.placeholder = form.fields.length ? '' : '내용을 적어주세요.';
@@ -504,7 +504,7 @@ async function noteForm(id) {
   mark();
   draw();
   const remove = existing ? button('삭제', async () => {
-    if (!await ask(`"${existing.title || '제목 없음'}" 노트를 휴지통으로 옮길까요? ${TRASH_DAYS}일 뒤 완전히 지워집니다.${syncNote()}`, { ok: '옮기기', danger: true })) return;
+    if (!await ask(`"${noteName(existing)}" 노트를 휴지통으로 옮길까요? ${TRASH_DAYS}일 뒤 완전히 지워집니다.${syncNote()}`, { ok: '옮기기', danger: true })) return;
     finish();
     await trashNotes([existing.id]);
     location.replace('#/notes');
@@ -563,10 +563,10 @@ async function noteForm(id) {
 
   // The note as plain text, for pasting elsewhere. It reflects what is on the screen, saved or not.
   const asText = () => {
-    const nameOf = id => all.find(n => n.id === id)?.title || '제목 없음';
+    const nameOf = id => noteName(all.find(n => n.id === id));
     const lines = [`${title.value.trim() || '제목 없음'} (${kind})`, ''];
     for (const [key, label] of NOTE_FORMS[kind].fields) if (values[key]?.trim()) lines.push(`[${label}]`, values[key].trim(), '');
-    if (keywords.length) lines.push('[키워드]', keywords.map(k => '#' + k).join(' '), '');
+    if (keywords.length) lines.push('[키워드]', tagLine(keywords), '');
     if (kind === '세계관' && parentId) lines.push('[상위 세계관]', titleOf(parentId), '');
     if (kind === '캐릭터' && originId) lines.push('[바탕이 된 인물]', titleOf(originId), '');
     if (kind === '세계관' && factions.length) {
@@ -600,7 +600,7 @@ async function noteForm(id) {
     const savedId = await persist();
     if (!savedId) return;
     const original = await getNote(savedId);
-    const copyOf = { ...structuredClone(original), id: newId(), title: (original.title || '제목 없음') + ' (복사본)', updated: Date.now() };
+    const copyOf = { ...structuredClone(original), id: newId(), title: noteName(original) + ' (복사본)', updated: Date.now() };
     delete copyOf.pinned;
     await locked(() => saveNote(copyOf));
     toast('복제했습니다.');

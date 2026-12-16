@@ -64,9 +64,9 @@ txtInput.onchange = async () => {
     for (const file of files) {
       const text = decodeText(await file.arrayBuffer());
       if (!text.trim()) continue;
-      const name = file.name.replace(/\.txt$/i, '');
+      const name = dropTxt(file.name);
       let parts = splitEpisodes(text);
-      if (!(parts.length > 1 && await ask(`${file.name}: ${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' }))) {
+      if (!(parts.length > 1 && await askSplit(`${file.name}: `, parts))) {
         parts = [{ title: name, text: cleanText(text) }];
       }
       added.push(...parts.map(p => ({ id: newId(), added: Date.now(), ...p })));
