@@ -144,7 +144,6 @@ function mergeWorks(current, incoming, approved = []) {
   return result;
 }
 
-// An id names a file in the repository and a key in merged objects, so these would lose data.
 // Bold and color live inside the plain text as **bold** and [red]colored[/red]. Longer runs of
 // asterisks (scene breaks) and unfinished marks stay as typed.
 const MARKS = /(?<!\*)\*\*(?!\*)([\s\S]+?)(?<!\*)\*\*(?!\*)|\[(red|orange|green|blue)\]([\s\S]*?)\[\/\2\]/;
@@ -199,8 +198,12 @@ const cleanText = text => text.replace(/\r\n?/g, '\n').trimEnd();
 
 const plainStyle = text => parseMarks(text).map(r => r.text).join('');
 
+const dropTxt = name => name.replace(/\.txt$/i, '');
+const noteName = note => note?.title || '제목 없음';
+const tagLine = keywords => keywords.map(k => '#' + k).join(' ');
+
 // A memo app's text file name, without the date and time it adds when saving.
-const noteTitle = name => name.replace(/\.txt$/i, '').replace(/_\d{6}_\d{6}(\s*\(\d+\))?$/, '').trim();
+const noteTitle = name => dropTxt(name).replace(/_\d{6}_\d{6}(\s*\(\d+\))?$/, '').trim();
 
 // What importing memo files does to the notes. A note is changed only while it still has the title
 // and text it was imported with, so nothing written here is lost. `mark` is Sync.episodeMark.
@@ -224,6 +227,7 @@ function planImport(notes, files, mark) {
   return plan;
 }
 
+// An id names a file in the repository and a key in merged objects, so these would lose data.
 // A function declaration, not a const: sync.js reads it from globalThis.
 function isSafeId(id) { return typeof id === 'string' && id !== '' && !id.includes('/') && id !== '__proto__'; }
 
@@ -268,6 +272,15 @@ function missingInfo(work, info, known = []) {
   return patch;
 }
 
+// Sorts the episodes that have a rank among their own places; the others stay where they are.
+function sortInPlace(episodes, has, compare) {
+  const slots = episodes.flatMap((e, i) => has(e) ? [i] : []);
+  const inOrder = slots.map(i => episodes[i]).sort(compare);
+  const result = [...episodes];
+  slots.forEach((slot, n) => { result[slot] = inOrder[n]; });
+  return result;
+}
+
 // Episodes from the local collector get an id made from their source, so importing again, or
 // importing on a second device and syncing, never adds the same episode twice. Existing ones
 // keep their text because the reader may have edited them. Returns the whole new list: a missing
@@ -295,10 +308,7 @@ function newCollected(episodes, items, added) {
     have.add(id);
   });
   const orderOf = new Map(items.filter(item => item.order != null).map(item => ['crawl-' + item.key, item.order]));
-  const slots = result.flatMap((e, i) => orderOf.has(e.id) ? [i] : []);
-  const inOrder = slots.map(i => result[i]).sort((a, b) => orderOf.get(a.id) - orderOf.get(b.id));
-  slots.forEach((slot, n) => { result[slot] = inOrder[n]; });
-  return result;
+  return sortInPlace(result, e => orderOf.has(e.id), (a, b) => orderOf.get(a.id) - orderOf.get(b.id));
 }
 
 // The library work that already holds one of these collected episodes. Importing "as a new work"
@@ -328,11 +338,7 @@ function plainTitle(title) {
 // number keep their places, and equal numbers keep their order. Returns the same objects.
 function sortedByNumber(episodes) {
   const numberOf = new Map(episodes.flatMap(e => { const n = /\d+/.exec(e.title); return n ? [[e, Number(n[0])]] : []; }));
-  const slots = episodes.flatMap((e, i) => numberOf.has(e) ? [i] : []);
-  const inOrder = slots.map(i => episodes[i]).sort((a, b) => numberOf.get(a) - numberOf.get(b));
-  const result = [...episodes];
-  slots.forEach((slot, n) => { result[slot] = inOrder[n]; });
-  return result;
+  return sortInPlace(episodes, e => numberOf.has(e), (a, b) => numberOf.get(a) - numberOf.get(b));
 }
 
 // Page layout of the reader. The text flows in CSS columns; on a wide screen two columns make one
@@ -398,4 +404,4 @@ function groupNotes(all, folders, kind) {
   return { folders: [...manual.values(), ...auto.values()].sort(byName), loose };
 }
 
-if (typeof module !== 'undefined') module.exports = { cleanText, worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { dropTxt, noteName, tagLine, cleanText, worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };

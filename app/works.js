@@ -1,5 +1,8 @@
 // ---------- works and episode editing ----------
 
+// Asks whether a text with several episode titles is saved as separate episodes.
+const askSplit = (lead, parts) => ask(`${lead}${parts.length}개 회차로 나눌까요?\n\n${parts.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' });
+
 // Covers are shrunk before saving so the library stays light.
 async function shrinkImage(file, { size = 480, square = false } = {}) {
   const image = await createImageBitmap(file);
@@ -178,7 +181,7 @@ function episodeForm(work, episode) {
     let parts = null;
     if (!episode) {
       const found = splitEpisodes(text.value);
-      if (found.length > 1 && await ask(`회차 제목이 여러 개 보입니다. ${found.length}개 회차로 나눌까요?\n\n${found.slice(0, 5).map(p => p.title).join('\n')}`, { ok: '나눠서 저장', cancel: '한 회차로 저장' })) parts = found;
+      if (found.length > 1 && await askSplit('회차 제목이 여러 개 보입니다. ', found)) parts = found;
     }
     let keptBoth = false;
     await locked(async () => {
