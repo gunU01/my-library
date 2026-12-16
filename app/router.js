@@ -21,6 +21,24 @@ addEventListener('keydown', event => {
   else if (event.key === 'ArrowLeft') pager.advance(-1);
 });
 
+// The parts of the screen an address points at.
+async function screenNodes(screen, workId, episodeId, work, episode) {
+  if (screen === 'new') return await workForm();
+  if (screen === 'share') return await shareScreen();
+  if (screen === 'search') return await searchScreen();
+  if (screen === 'collect') return await collectScreen();
+  if (screen === 'notes') return await notesScreen();
+  if (screen === 'map') return await mapScreen();
+  if (screen === 'trash') return await trashScreen();
+  if (screen === 'note' && workId) return workId === 'new' || episodeId === 'edit' ? await noteForm(workId) : await noteView(workId);
+  if (screen === 'rename' && work) return await workForm(work);
+  if (screen === 'work' && work) return workScreen(work);
+  if (screen === 'add' && work) return episodeForm(work);
+  if (screen === 'edit' && episode) return episodeForm(work, episode);
+  if (screen === 'read' && episode) return readScreen(work, episode);
+  return await libraryScreen();
+}
+
 async function render() {
   if (!unlocked) return;
   const seq = ++renderSeq;
@@ -30,21 +48,7 @@ async function render() {
   const work = workId ? await getWork(workId) : null;
   const episode = work?.episodes.find(e => e.id === episodeId);
 
-  let nodes;
-  if (screen === 'new') nodes = await workForm();
-  else if (screen === 'share') nodes = await shareScreen();
-  else if (screen === 'search') nodes = await searchScreen();
-  else if (screen === 'collect') nodes = await collectScreen();
-  else if (screen === 'notes') nodes = await notesScreen();
-  else if (screen === 'map') nodes = await mapScreen();
-  else if (screen === 'trash') nodes = await trashScreen();
-  else if (screen === 'note' && workId) nodes = workId === 'new' || episodeId === 'edit' ? await noteForm(workId) : await noteView(workId);
-  else if (screen === 'rename' && work) nodes = await workForm(work);
-  else if (screen === 'work' && work) nodes = workScreen(work);
-  else if (screen === 'add' && work) nodes = episodeForm(work);
-  else if (screen === 'edit' && episode) nodes = episodeForm(work, episode);
-  else if (screen === 'read' && episode) nodes = readScreen(work, episode);
-  else nodes = await libraryScreen();
+  const nodes = await screenNodes(screen, workId, episodeId, work, episode);
 
   if (seq !== renderSeq) return;
   const reader = screen === 'read' && Boolean(episode);
@@ -84,7 +88,7 @@ async function render() {
   };
   const moved = shownHash !== location.hash;
   shownHash = location.hash;
-  if (moved && !document.hidden && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (moved && !document.hidden && document.startViewTransition && !still()) {
     const transition = document.startViewTransition(paint);
     // The browser may cancel the animation (for example when the app goes to the background).
     // The screen is still painted, so that is not an error to report.

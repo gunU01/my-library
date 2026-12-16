@@ -184,7 +184,6 @@ async function vanish(el) {
 const ICONS = {
   plus: 'M12 5v14M5 12h14',
   menu: 'M4 7h16M4 12h16M4 17h16',
-  edit: 'M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4',
   list: 'M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.010M4.500 12h.010M4.500 17.500h.010',
   prev: 'M15 5l-7 7 7 7',
   next: 'M9 5l7 7-7 7',
@@ -207,6 +206,8 @@ function svgEl(tag, attrs = {}, ...kids) {
   return node;
 }
 const icon = name => svgEl('svg', { viewBox: '0 0 24 24', 'aria-hidden': 'true', class: 'icon' }, svgEl('path', { d: ICONS[name] }));
+// A button or link that shows only an icon still needs a name for screen readers.
+const iconed = (node, name, label) => { node.append(icon(name)); node.ariaLabel = label; return node; };
 
 // Opens a dialog that closes on a tap outside it and leaves the page once closed.
 function showDialog(dialog, closed) {
