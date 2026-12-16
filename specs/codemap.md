@@ -16,6 +16,9 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `notes.js` | `notesScreen` `folderRow` `askFolderName` `createFolder` `addToFolder` `folderNameOk` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
 | `rich.js` | Bold and color in notes `styled` `richBox` `selected` |
 | `map.js` | `mapScreen` |
+| `note-character.js` | Character part of the note editor `noteCharacter` |
+| `note-factions.js` | A world's factions in the note editor `noteFactions` |
+| `note-plot.js` | Plot board in the note editor `notePlot` |
 | `note-form.js` | `noteForm` |
 | `works.js` | `workScreen` `workForm` `shrinkImage` `episodeForm` |
 | `reader.js` | `readScreen` `createPager` `turnGestures` `episodeList` |
