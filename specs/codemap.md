@@ -12,6 +12,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `allFolders` `saveFolder` `moveNotes` `deleteFolder` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `iconed` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
 | `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
+| `note-data.js` | Fixed data of the B shelf `REL_TYPES` `REL_DIRS` `legacyDir` `NOTE_KINDS` `FACTION_RELS` `NOTE_FORMS` `PLOT_TEMPLATES` |
 | `notes.js` | `notesScreen` `folderRow` `askFolderName` `createFolder` `addToFolder` `folderNameOk` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
 | `rich.js` | Bold and color in notes `styled` `richBox` `selected` |
 | `map.js` | `mapScreen` |
