@@ -9,7 +9,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 
 | File | Functions |
 | --- | --- |
-| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `allFolders` `saveFolder` `moveNotes` `deleteFolder` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
+| `core.js` | Storage `run` `saveWork` `removeWork` `saveNote` `removeNote` `storedNotes` `changeNotes` `trashNotes` `allFolders` `saveFolder` `moveNotes` `deleteFolder` `locked` `load` `store`, DOM and dialogs `h` `button` `link` `iconed` `header` `go` `backLink` `toast` `vanish` `svgEl` `icon` `showDialog` `ask` `leave`, settings `applySettings` `setSetting` `settingsPanel`, list parts `coverImage` `resumePoint` `workRow` |
 | `collect.js` | Crawler server connection `collectorRequest` `explainError` `importCollected` `collectScreen` |
 | `library.js` | `openMenu` `libraryScreen` `shelfHeader` `backupSection` |
 | `notes.js` | `notesScreen` `folderRow` `askFolderName` `createFolder` `addToFolder` `folderNameOk` `noteRow` `notePreview` `noteText` `noteView`, trash and choosing `openNotesMenu` `trashScreen` `emptyOldTrash` `chooseBar` `chooseRow` `sheet` (frame of the choosing screen) |
@@ -21,7 +21,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `search.js` | `searchScreen` `keywordTable` `tabFor` `fadeMore` `episodeText` |
 | `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, memo import `importNotes`, backup `exportBackup`, TXT and backup input handlers |
 | `lock.js` | `enterApp` `lockScreen` `passphraseScreen` |
-| `router.js` | `render` `relayout` |
+| `router.js` | `render` `screenNodes` `relayout` |
 | `sync-ui.js` | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` `disconnect` |
 | `main.js` | Start `applyUpdate` |
 
