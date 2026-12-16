@@ -194,6 +194,9 @@ function styleRuns(runs, start, end, style) {
     : { ...run, color: has ? '' : style });
 }
 
+// Text as it is stored: Unix line ends and nothing blank after it.
+const cleanText = text => text.replace(/\r\n?/g, '\n').trimEnd();
+
 const plainStyle = text => parseMarks(text).map(r => r.text).join('');
 
 // A memo app's text file name, without the date and time it adds when saving.
@@ -202,7 +205,7 @@ const noteTitle = name => name.replace(/\.txt$/i, '').replace(/_\d{6}_\d{6}(\s*\
 // What importing memo files does to the notes. A note is changed only while it still has the title
 // and text it was imported with, so nothing written here is lost. `mark` is Sync.episodeMark.
 function planImport(notes, files, mark) {
-  const clean = files.map(f => ({ title: f.title, body: f.body.replace(/\r\n?/g, '\n').trimEnd() }));
+  const clean = files.map(f => ({ title: f.title, body: cleanText(f.body) }));
   const sameTitle = new Map();
   for (const { title } of clean) sameTitle.set(title, (sameTitle.get(title) ?? 0) + 1);
   const seen = new Set();
@@ -395,4 +398,4 @@ function groupNotes(all, folders, kind) {
   return { folders: [...manual.values(), ...auto.values()].sort(byName), loose };
 }
 
-if (typeof module !== 'undefined') module.exports = { worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
+if (typeof module !== 'undefined') module.exports = { cleanText, worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };

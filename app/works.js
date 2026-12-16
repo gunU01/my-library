@@ -174,7 +174,7 @@ function episodeForm(work, episode) {
 
   async function save() {
     if (!text.value.trim()) { toast('본문이 비어 있습니다.'); return false; }
-    const body = text.value.replace(/\r\n?/g, '\n').trimEnd();
+    const body = cleanText(text.value);
     let parts = null;
     if (!episode) {
       const found = splitEpisodes(text.value);
