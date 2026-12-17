@@ -48,8 +48,11 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | --- | --- |
 | `server.py` | FastAPI entry point `crawl_endpoint` |
 | `jobs.py` | Job API and run management `router` `Manager` |
-| `collector.py` | Collection flow and storage `collect` `discover` `run_tasks` `Store` `export` |
-| `crawler.py` | Browser, access checks, profile choice `crawl` `browser_session` `validate_url` `guarded_proxy` `navigate` `recognize` `read_unregistered` `restriction_signal`, page reading entry points `extract_episodes` `extract_book_info` `extract_content` `oldest_first`, saved login `login_allowed` `saved_login`, data folder `private_folder`, CSV `save_csv` `csv_cell` |
+| `collector.py` | Collection flow `collect` `discover` `run_tasks` `export` |
+| `store.py` | SQLite storage of one job `Store` |
+| `crawler.py` | Browser, access checks, profile choice `crawl` `browser_session` `validate_url` `guarded_proxy` `navigate` `recognize` `read_unregistered`, page reading entry points `extract_episodes` `extract_book_info` `extract_content` `oldest_first`, saved login `login_allowed` `saved_login`, data folder `private_folder`, CSV `save_csv` `csv_cell` |
+| `walls.py` | Login, captcha and check screens `raise_wall` `login_wall` `captcha_wall` `defender_redirect` `restriction_signal` `access_wall` |
+| `errors.py` | `CrawlError` |
 | `diagnostics.py` | Which request was refused, and its masked log entry `record` `kind_of` `mask_url` `body_preview` |
 | `detector.py` | Profile choice by DOM signatures `detect_site` `THRESHOLD` |
 | `adapters/` | Site profiles: shared reading `base.py`, `primary.py`, `novel.py`, unregistered pages `generic.py` (`recognize_generic`) |
