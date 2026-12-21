@@ -120,6 +120,13 @@ function workScreen(work) {
     h('div', { className: 'between' },
       link('+ 붙여넣기', '#/add/' + work.id, 'button plain'),
       button('+ TXT 파일', () => { txtInput.dataset.work = work.id; txtInput.click(); }, 'plain'),
+      ...(/Macintosh|MacIntel/.test(navigator.userAgent + navigator.platform) && navigator.maxTouchPoints < 2 && work.episodes.length
+        ? [button('TODAY로 보내기', () => {
+          const source = location.origin + location.pathname.replace(/index\.html$/, '');
+          const target = todayHandoff(work, source);
+          if (!target) return toast('이 작품을 보낼 수 없어요. 회차 수나 용량을 확인해 주세요.');
+          location.href = target;
+        }, 'plain')] : []),
       byNumber,
       order),
     work.episodes.length ? rows : h('p', { className: 'hint', textContent: '아직 회차가 없습니다.' }));

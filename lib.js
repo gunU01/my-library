@@ -404,4 +404,24 @@ function groupNotes(all, folders, kind) {
   return { folders: [...manual.values(), ...auto.values()].sort(byName), loose };
 }
 
-if (typeof module !== 'undefined') module.exports = { dropTxt, noteName, tagLine, cleanText, worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
+// Do not include any manuscript content, notes, draft, settings, or cover in the handoff.
+function todayHandoff(work, source) {
+  const safe = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+  if (!safe(work.id) || !work.episodes.length || work.episodes.length > 999) return null;
+  const episodes = work.episodes.map(({ id, title }) => ({
+    id,
+    title: title.trim().slice(0, 100),
+    no: Number(/^(?:제\s*)?(\d{1,4})\s*(?:화|회)/u.exec(title.trim())?.[1]) || null
+  }));
+  if (!episodes.every(e => safe(e.id)) || new Set(episodes.map(e => e.id)).size !== episodes.length) return null;
+  const title = work.title.trim().slice(0, 80);
+  if (!title) return null;
+  const metadata = { v: 1, source, id: work.id, title, episodes };
+  const bytes = new TextEncoder().encode(JSON.stringify(metadata));
+  if (bytes.length > 60_000) return null;
+  const payload = btoa(Array.from(bytes, value => String.fromCharCode(value)).join(""))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return "today-serial://import/v1?data=" + payload;
+}
+
+if (typeof module !== 'undefined') module.exports = { todayHandoff, dropTxt, noteName, tagLine, cleanText, worldOf, groupNotes, visit, missingInfo, genresOf, genreFields, columnsPerView, columnWidth, columnCount, usedColumns, spreadCount, pageLabel, newCollected, collectedWork, titlesMatch, plainTitle, sortedByNumber, splitEpisodes, decodeText, mergeWorks, isBackup, isSafeId, parseMarks, writeMarks, styleRuns, plainStyle, noteTitle, planImport, readAgo, parseTags, tagKey, searchLibrary };
