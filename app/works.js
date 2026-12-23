@@ -25,7 +25,9 @@ async function workForm(work) {
   const keywords = h('input', { type: 'text', id: 'keywords', value: work?.keywords ?? '', placeholder: '쉼표나 #으로 구분 (예: 판타지, 회귀)' });
   // A new work starts in the genre tab the reader came from.
   const chosen = new Set(work ? genresOf(work) : settings.genre ? [settings.genre] : []);
-  const genreButtons = GENRES.map(name => button(name, () => {
+  // A genre this device does not know (its labels are not synced yet) must survive an edit.
+  const genres = [...new Set([...GENRES, ...genresOf(work)])];
+  const genreButtons = genres.map(name => button(name, () => {
     if (chosen.has(name)) chosen.delete(name);
     else { chosen.add(name); if (KEYWORDS[name]) { keywordTab = name; picker2.redraw(); } }
     markGenre();
@@ -53,7 +55,7 @@ async function workForm(work) {
     try { cover = await shrinkImage(picker.files[0]); showCover(); } catch { alert('이미지를 읽을 수 없습니다.'); }
   } });
   showCover();
-  const readFields = () => ({ title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, ...genreFields(GENRES.filter(g => chosen.has(g))), author: author.value.trim() });
+  const readFields = () => ({ title: title.value.trim(), platform: platform.value.trim(), intro: intro.value.trim(), keywords: keywords.value.trim(), cover, ...genreFields(genres.filter(g => chosen.has(g))), author: author.value.trim() });
   const opened = readFields();
   const form = h('form', {}, ...[
     h('label', { textContent: '표지 (선택)' }),

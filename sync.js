@@ -163,12 +163,14 @@
   const PATH = /^works\/([^/]+)\.json$/;
   const PROGRESS = 'progress.json';
   const NOTES = 'notes.json'; // every B-shelf note in one file
+  const LABELS = 'labels.json'; // personal genres and keywords, only read here
   const MARKER = 'library.json'; // says "this repository already holds the library"
 
   // local.read() -> works by id. local.apply(fn) must replace the library with fn(current) atomically.
   // state.load() / state.save() keep what both sides agreed on last time.
   // progress (optional): read() -> reading positions by work id, apply(map) stores the newer ones.
-  async function syncOnce({ api, repo, local, state, progress, notes }) {
+  // labels (optional): missing() -> whether the device has no copy, apply(value) keeps the new one.
+  async function syncOnce({ api, repo, local, state, progress, notes, labels }) {
     // With the branch known from the last sync, the tree is read while the repository is checked.
     const knownBranch = (await state.load())?.branch;
     const infoRequest = api('GET', `/repos/${repo}`);
@@ -249,6 +251,17 @@
         }
       }
 
+      let labelsSha = last.labelsSha;
+      const labelsFile = tree.tree.find(f => f.type === 'blob' && f.path === LABELS);
+      if (labels && labelsFile && (labelsSha !== labelsFile.sha || labels.missing())) {
+        // Labels are not writing, so a failure here only waits for the next sync.
+        try {
+          labels.apply(JSON.parse(fromBase64(check(await api('GET', `/repos/${repo}/git/blobs/${labelsFile.sha}`)).content)));
+          labelsSha = labelsFile.sha;
+          downloaded++;
+        } catch { /* tried again next time */ }
+      }
+
       const snapshot = await local.read();
       const merged = mergeLibrary(last.works, snapshot, theirs);
       const changed = [...new Set([...Object.keys(merged), ...Object.keys(theirs)])]
@@ -312,7 +325,7 @@
         check(moved);
       }
 
-      const agreed = { repo, branch, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha };
+      const agreed = { repo, branch, works: merged, shas, progress: progress ? mergedProgress : last.progress, progressSha, notes: notes ? mergedNotes : last.notes, notesSha, labelsSha };
       if (!same(agreed, stored)) await state.save(agreed);
       return {
         uploaded: changed.length,

@@ -1,3 +1,4 @@
+// General genres only. Personal ones come from the private repository through applyLabels.
 const GENRES = ['로맨스', '로판', '판타지'];
 
 // Genre keywords offered as buttons. Anything else a work uses shows up under "내 키워드".
@@ -10,6 +11,17 @@ const KEYWORDS = {
     ['분위기/기타', '연재중 연재완결 코믹/개그물'],
   ],
 };
+const GENERAL_KEYWORDS = { ...KEYWORDS };
+
+// `labels` is labels.json of the private repository: every genre in order, and the keyword tables of
+// the personal ones, which come first. Anything of another shape is ignored.
+function applyLabels(labels) {
+  const words = list => Array.isArray(list) && list.every(w => typeof w === 'string');
+  if (!words(labels?.genres) || !Object.values(labels.keywords ?? {}).every(rows => Array.isArray(rows) && rows.every(words))) return;
+  GENRES.splice(0, GENRES.length, ...labels.genres);
+  for (const name of Object.keys(KEYWORDS)) delete KEYWORDS[name];
+  Object.assign(KEYWORDS, labels.keywords, GENERAL_KEYWORDS);
+}
 
 // Keywords offered on B shelf notes, as rows of [group, 'word word ...'] like KEYWORDS above.
 const NOTE_KEYWORDS = {

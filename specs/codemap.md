@@ -26,7 +26,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `files.js` | Shares from other apps `shareScreen` `sharedItems` `removeShared`, memo import `importNotes`, backup `exportBackup`, TXT and backup input handlers |
 | `lock.js` | `enterApp` `lockScreen` `passphraseScreen` |
 | `router.js` | `render` `screenNodes` `relayout` |
-| `sync-ui.js` | `syncDb` `syncedStore` `syncConfig` `syncNow` `libraryChanged` `showSyncText` `disconnect` |
+| `sync-ui.js` | `syncDb` `syncedStore` `localLabels` `syncConfig` `syncNow` `libraryChanged` `showSyncText` `disconnect` |
 | `main.js` | Start `applyUpdate` |
 
 ## Other app files
@@ -36,7 +36,7 @@ only for code that runs while loading. A new file goes into `index.html` and `FI
 | `lib.js` | Pure logic: `splitEpisodes` `decodeText` `searchLibrary` `mergeWorks` `followFileOrder` `isBackup` `isSafeId` `worldOf` `groupNotes` `newCollected` `collectedWork`, screen change direction `visit`, memo import `noteTitle` `planImport`, title handling `titlesMatch` `plainTitle` `sortedByNumber`, stored text and labels `cleanText` `dropTxt` `noteName` `tagLine`, note text marks `parseMarks` `writeMarks` `styleRuns` `plainStyle`, page math for the reader |
 | `sync.js` | Merging `choose` `mergeWork` `mergeLibrary` `mergeNotes` `mergeProgress`, drafts `episodeMark` `changedSince`, GitHub `githubApi` `blobSha` `syncOnce` |
 | `seal.js` | Access key locking `seal` `open` `isStrongPhrase` |
-| `keywords.js` | Keyword data |
+| `keywords.js` | General genres and keyword data, `applyLabels` (personal ones, synced from the private repository) |
 | `sw.js` | Offline cache, receiving shares `receiveShare` |
 | `android/` | Android shell around the app files: `MainActivity` (`asset` `receive` `deliver` `save`), `build.sh` |
 | `ios/` | iPhone shell around the app files: `LibraryController` in `App.swift`, `build.sh` |

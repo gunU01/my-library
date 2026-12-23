@@ -47,6 +47,12 @@ const localProgress = {
   },
 };
 
+// Personal genres and keywords. Only read from the repository, never written to it.
+const localLabels = {
+  missing: () => !load('labels', null),
+  apply: value => { store('labels', value); applyLabels(value); keywordTab = Object.keys(KEYWORDS)[0]; },
+};
+
 const SYNC_PROBLEMS = {
   offline: '인터넷에 연결되면 올립니다.',
   token: '접속 키가 만료됐거나 삭제됐어요. 새 키로 설정을 다시 해야 해요.',
@@ -114,6 +120,7 @@ function syncNow(options) {
           local: localLibrary,
           progress: localProgress,
           notes: localNotes,
+          labels: localLabels,
           state: {
             load: () => syncState('readonly', s => s.get('last')),
             save: value => syncState('readwrite', s => s.put(value, 'last')),

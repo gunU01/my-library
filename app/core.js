@@ -250,6 +250,7 @@ const PRESETS = {
   '기본': { size: 13, line: 0, margin: 2 },
   '큼직': { size: 17, line: 2, margin: 2 },
 };
+applyLabels(load('labels', null)); // the copy from the last sync, before any screen is drawn
 const saved = load('settings', {});
 const settings = { ...PRESETS['기본'], font: 'pretendard', wrap: 'keep-all', spread: 'auto', ...saved };
 if (!saved.compact) {

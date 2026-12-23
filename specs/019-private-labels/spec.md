@@ -1,6 +1,6 @@
 # 019 Private labels
 
-Status: Approved (Draft → Approved → Implementing → Done)
+Status: Implementing (Draft → Approved → Implementing → Done)
 
 ## Problem
 
