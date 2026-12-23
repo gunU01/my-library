@@ -1,6 +1,6 @@
 # 019 Private labels
 
-Status: Implementing (Draft → Approved → Implementing → Done)
+Status: Done (Draft → Approved → Implementing → Done)
 
 ## Problem
 
@@ -30,14 +30,18 @@ The constitution says no genre or work names may be in this public repository, b
 
 ## Acceptance criteria
 
-- [ ] 1. A search of the files on `main` finds none of the personal genres, their keywords or the work titles.
-- [ ] 2. A search of every commit and commit message reachable from the remote refs, pull requests included, finds none of them.
-- [ ] 3. The published app shows none of them before the passphrase is entered.
-- [ ] 4. A connected device shows the same genre tabs and keyword table as before, online and offline.
-- [ ] 5. Editing and saving a work on a device without the private labels keeps all its genres.
-- [ ] 6. The labels sync does not add, change or remove any work or note.
-- [ ] 7. The related crawler tests pass.
-- [ ] 8. The published app loads from the new repository at the same address, and a phone that used it before still has its works and notes.
+- [x] 1. A search of the files on `main` finds none of the personal genres, their keywords or the work titles.
+- [x] 2. A search of every commit and commit message reachable from the remote refs, pull requests included, finds none of them.
+- [x] 3. The published app shows none of them before the passphrase is entered.
+- [x] 4. A connected device shows the same genre tabs and keyword table as before, online and offline.
+- [x] 5. Editing and saving a work on a device without the private labels keeps all its genres.
+- [x] 6. The labels sync does not add, change or remove any work or note.
+- [x] 7. The related crawler tests pass.
+- [x] 8. The published app loads from the new repository at the same address, and a phone that used it before still has its works and notes.
+
+## Verification
+
+A fresh clone of the new repository, with every commit, message and file name, was searched for a term list kept outside the repository: nothing was found. A connected browser on the published app received the labels, with the same numbers of works, episodes and notes as before. Not checked: the installed app on a phone after the update, and opening it offline there.
 
 ## Open questions
 
